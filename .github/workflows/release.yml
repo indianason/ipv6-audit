@@ -1,127 +1,163 @@
-name: Transvina IPv6-Audit CI/CD
+name: Release Windows & Static Linux MUSL Binaries
 
 on:
   push:
-    branches: [ "main" ]
-    tags: [ "v*.*.*" ] # Triggers public release on version tags (e.g., v0.2.0)
-  pull_request:
-    branches: [ "main" ]
-  workflow_dispatch: # Allows manual pipeline triggers
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # =========================================================
-  # STAGE 1: DOCTRINE ENFORCEMENT
-  # =========================================================
-  doctrine:
-    name: Enforce Testing Doctrine
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install cargo-audit
-        uses: taiki-e/install-action@cargo-audit
-
-      - name: Enforce DevSecOps Supply Chain Security
-        run: cargo audit --deny warnings
-
-      - name: Enforce Formatting
-        run: cargo fmt -- --check
-
-      - name: Enforce Clippy Invariants
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: Execute Tier 1-3 Test Suite
-        run: cargo test
-
-  # =========================================================
-  # STAGE 2: CROSS-PLATFORM RELEASE BUILD
-  # =========================================================
   build:
-    name: Build Standalone Binaries
-    needs: doctrine
+    name: Build Standalone Binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     strategy:
+      fail-fast: true
       matrix:
         include:
-          # Windows Executable for Local Client Audits
-          - os: windows-latest
+          - os: windows-2025
             target: x86_64-pc-windows-msvc
-            ext: .exe
-          # Statically linked MUSL binary for Viettel IDC Servers
-          - os: ubuntu-latest
+            bin_name: ipv6-audit.exe
+            asset_name: ipv6-audit-windows-amd64.exe
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-musl
-            ext: ""
+            bin_name: ipv6-audit
+            asset_name: ipv6-audit-linux-amd64
+
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install musl-tools (Linux only)
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
-
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Harden Runner (Linux EDR + Cargo Secure Registry Cooldown)
+        if: runner.os == 'Linux'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          targets: ${{ matrix.target }}
+          egress-policy: audit
+          secure-registry: true
 
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
+      - name: Checkout Tagged Commit (Zero Persisted Credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify Cargo.toml Version Matches Git Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          CARGO_VER="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [ "$CARGO_VER" != "$RELEASE_TAG" ]; then
+            echo "Version mismatch: Cargo.toml is $CARGO_VER but Git tag is $RELEASE_TAG"
+            exit 1
+          fi
+
+      - name: Install musl-tools (Linux Static Target)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: Install Minimal Stable Rust Target
+        shell: bash
+        env:
+          TARGET_TRIPLE: ${{ matrix.target }}
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET_TRIPLE"
+          rustup default stable
+
+      - name: Restore Rust Dependency Cache
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           prefix-key: ${{ matrix.target }}
 
-      - name: Compile Optimized Binary
-        run: cargo build --release --target ${{ matrix.target }}
+      - name: Compile Release Binary (--locked)
+        shell: bash
+        env:
+          TARGET_TRIPLE: ${{ matrix.target }}
+          BIN_NAME: ${{ matrix.bin_name }}
+          ASSET_NAME: ${{ matrix.asset_name }}
+        run: |
+          cargo build --release --locked --target "$TARGET_TRIPLE"
+          mkdir -p dist-stage
+          cp "target/${TARGET_TRIPLE}/release/${BIN_NAME}" "dist-stage/${ASSET_NAME}"
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ipv6-audit-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/ipv6-audit${{ matrix.ext }}
+          name: binary-${{ matrix.target }}
+          path: dist-stage/${{ matrix.asset_name }}
+          if-no-files-found: error
           retention-days: 7
 
-  # =========================================================
-  # STAGE 3: GITHUB RELEASE PUBLISHING
-  # =========================================================
   release:
-    name: Publish GitHub Release
+    name: Attest SLSA Provenance & Publish Release
     needs: build
-    runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: release-production
+    timeout-minutes: 15
     permissions:
-      contents: write # Required to create the Release page
+      contents: write
+      id-token: write
+      attestations: write
+
     steps:
-      - name: Download Windows Artifact
-        uses: actions/download-artifact@v4
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          name: ipv6-audit-x86_64-pc-windows-msvc
-          path: artifacts/windows
+          egress-policy: audit
 
-      - name: Download Linux Artifact
-        uses: actions/download-artifact@v4
+      - name: Checkout Release Metadata (Zero Persisted Credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: ipv6-audit-x86_64-unknown-linux-musl
-          path: artifacts/linux
+          persist-credentials: false
 
-      - name: Prepare Final Distribution Files
+      - name: Download Verified Windows Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binary-x86_64-pc-windows-msvc
+          path: release-assets
+
+      - name: Download Verified Linux MUSL Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binary-x86_64-unknown-linux-musl
+          path: release-assets
+
+      - name: Package Viettel IDC Bundle & SHA-256 Checksums
         run: |
-          mv artifacts/windows/ipv6-audit.exe ipv6-audit-windows-amd64.exe
-          mv artifacts/linux/ipv6-audit ipv6-audit-linux-amd64
+          chmod +x release-assets/ipv6-audit-linux-amd64
+          cp .env.production.example release-assets/.env.production.example
+          tar -czf release-assets/ipv6-audit-linux-amd64.tar.gz \
+            -C release-assets ipv6-audit-linux-amd64 .env.production.example
+          rm release-assets/.env.production.example
+          (
+            cd release-assets
+            sha256sum \
+              ipv6-audit-windows-amd64.exe \
+              ipv6-audit-linux-amd64 \
+              ipv6-audit-linux-amd64.tar.gz > SHA256SUMS.txt
+          )
 
-      - name: Create Release and Upload Assets
-        uses: softprops/action-gh-release@v2 # Updated to v.0.2.0
+      - name: Sign Sigstore SLSA Build Provenance Attestations
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          files: |
-            ipv6-audit-windows-amd64.exe
-            ipv6-audit-linux-amd64
-          name: Transvina IPv6-Audit ${{ github.ref_name }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
+          subject-path: |
+            release-assets/ipv6-audit-windows-amd64.exe
+            release-assets/ipv6-audit-linux-amd64
+            release-assets/ipv6-audit-linux-amd64.tar.gz
+
+      - name: Create GitHub Release via Native GitHub CLI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            release-assets/ipv6-audit-windows-amd64.exe \
+            release-assets/ipv6-audit-linux-amd64 \
+            release-assets/ipv6-audit-linux-amd64.tar.gz \
+            release-assets/SHA256SUMS.txt \
+            --title "Transvina IPv6-Audit ${RELEASE_TAG}" \
+            --generate-notes

@@ -1,56 +1,118 @@
 // src/quic_audit.rs
 
-use quinn::crypto::rustls::QuicClientConfig;
-use quinn::{ClientConfig, Connection, Endpoint};
-use rustls::RootCertStore;
-use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
-use std::sync::Arc;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+
+use quinn::{ClientConfig, Connection, Endpoint, IdleTimeout, TransportConfig, VarInt};
 use tracing::{info, instrument};
 
 use crate::domain::errors::AuditError;
 use crate::domain::primitives::ValidatedDomain;
 
-/// [JON]: Built EXACTLY ONCE at application startup and shared across all audits.
-/// Prevents UDP socket exhaustion and minimizes OS syscalls.
-pub fn build_shared_ipv6_quic_endpoint() -> Result<Endpoint, AuditError> {
-    // 1. Strict IPv6 Binding
-    let bind_addr = SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0));
+/// [JON]: Built EXACTLY ONCE per process at application startup and shared across all QUIC socket stripes.
+/// Attaches a 65ms `initial_rtt` (`195ms` Initial PTO per RFC 9002 §6.2.4) so a single dropped local
+/// Wi-Fi/ONT UDP packet retransmits before Safari (250ms) and Chrome (300ms) HEv3 timers expire.
+fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
+    static CONFIG: OnceLock<Result<ClientConfig, String>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let _ = rustls::crypto::ring::default_provider().install_default();
 
+            let mut root_store = rustls::RootCertStore::empty();
+            let cert_result = rustls_native_certs::load_native_certs();
+            let cert_errors = cert_result.errors;
+            if !cert_errors.is_empty() {
+                tracing::warn!(
+                    error_count = cert_errors.len(),
+                    "Ignored unreadable entries in OS certificate store"
+                );
+            }
+            for cert in cert_result.certs {
+                let _ = root_store.add(cert);
+            }
+            if root_store.is_empty() {
+                return Err(format!(
+                    "OS root certificate store is empty (errors: {cert_errors:?})"
+                ));
+            }
+
+            let mut tls_config = rustls::ClientConfig::builder()
+                .with_root_certificates(root_store)
+                .with_no_client_auth();
+            tls_config.alpn_protocols = vec![b"h3".to_vec()];
+
+            let quic_crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls_config)
+                .map_err(|e| e.to_string())?;
+
+            let mut transport = TransportConfig::default();
+            transport.initial_rtt(Duration::from_millis(65));
+            let idle_timeout = IdleTimeout::try_from(Duration::from_secs(5))
+                .map_err(|e| format!("invalid QUIC 5s idle timeout: {e}"))?;
+            transport.max_idle_timeout(Some(idle_timeout));
+            transport.keep_alive_interval(None);
+
+            let mut client_config = ClientConfig::new(Arc::new(quic_crypto));
+            client_config.transport_config(Arc::new(transport));
+
+            Ok(client_config)
+        })
+        .clone()
+        .map_err(AuditError::NetworkConfigurationError)
+}
+
+/// Single shared IPv6 QUIC endpoint (kept backward-compatible for single-target & web state).
+pub fn build_shared_ipv6_quic_endpoint() -> Result<Endpoint, AuditError> {
+    let client_config = shared_h3_quic_client_config()?;
+    // Strict IPv6 Binding
+    let bind_addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0);
     // Map the IO error strictly to our domain error
     let mut endpoint = Endpoint::client(bind_addr)
         .map_err(|e| AuditError::NetworkConfigurationError(e.to_string()))?;
-
-    // 2. Production TLS Configuration (Luca: No empty root stores!)
-    let mut root_store = RootCertStore::empty();
-    // Assuming rustls-native-certs is used as per your Cargo.toml
-    for cert in rustls_native_certs::load_native_certs().expect("could not load platform certs") {
-        root_store.add(cert).unwrap();
-    }
-
-    let mut rustls_config = rustls::ClientConfig::builder()
-        .with_root_certificates(root_store)
-        .with_no_client_auth();
-
-    // Enforce HTTP/3 Protocol Negotiation (ALPN)
-    rustls_config.alpn_protocols = vec![b"h3".to_vec()];
-
-    // Wrap the rustls config in the Quinn crypto adapter
-    let quic_crypto = QuicClientConfig::try_from(rustls_config)
-        .map_err(|e| AuditError::NetworkConfigurationError(e.to_string()))?;
-
-    // 3. Aggressive Timeouts to catch the HEv3 "QUIC Trap"
-    let mut transport_config = quinn::TransportConfig::default();
-    transport_config.max_idle_timeout(Some(Duration::from_millis(250).try_into().unwrap()));
-
-    // Pass the crypto adapter instead of rustls_config directly
-    let mut client_config = ClientConfig::new(Arc::new(quic_crypto));
-    client_config.transport_config(Arc::new(transport_config));
-
     endpoint.set_default_client_config(client_config);
     Ok(endpoint)
 }
 
+/// Striped pool of IPv6 UDP sockets sharing one `ClientConfig` so concurrent handshakes
+/// never overflow a single OS `SO_RCVBUF` queue.
+#[derive(Debug)]
+pub struct QuicEndpointPool {
+    endpoints: Vec<Arc<Endpoint>>,
+    cursor: AtomicUsize,
+}
+
+impl QuicEndpointPool {
+    pub fn new(stripes: usize) -> Result<Self, AuditError> {
+        let count = stripes.max(1);
+        let client_config = shared_h3_quic_client_config()?;
+        let bind_addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0);
+        let mut endpoints = Vec::with_capacity(count);
+
+        for _ in 0..count {
+            let mut ep = Endpoint::client(bind_addr)
+                .map_err(|e| AuditError::NetworkConfigurationError(e.to_string()))?;
+            ep.set_default_client_config(client_config.clone());
+            endpoints.push(Arc::new(ep));
+        }
+
+        Ok(Self {
+            endpoints,
+            cursor: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn stripe_count(&self) -> usize {
+        self.endpoints.len()
+    }
+
+    pub fn next_endpoint(&self) -> Arc<Endpoint> {
+        let idx = self.cursor.fetch_add(1, Ordering::Relaxed) % self.endpoints.len();
+        self.endpoints[idx].clone()
+    }
+}
+
+/// Executes an IPv6 UDP/443 HTTP/3 handshake with verified TLS SNI and closes cleanly.
 /// [LUCA]: Strictly requires a `ValidatedDomain` - impossible to pass dirty data.
 #[instrument(skip(endpoint), fields(target_ip = %target_addr.ip(), domain = %domain.as_str()))]
 pub async fn execute_quic_audit(
@@ -70,5 +132,38 @@ pub async fn execute_quic_audit(
         .map_err(|e| AuditError::QuicConnectionFailed(e.to_string()))?;
 
     info!("QUIC Handshake successful! UDP Port 443 is routing HTTP/3 correctly.");
+
+    // Immediately release remote & local endpoint slab state during high-concurrency scans
+    connection.close(VarInt::from_u32(0), b"ipv6_audit_ok");
     Ok(connection)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_quic_client_config_builds_with_tuned_transport() {
+        assert!(shared_h3_quic_client_config().is_ok());
+    }
+
+    #[tokio::test]
+    async fn quic_endpoint_pool_stripes_round_robin_deterministically() {
+        let Ok(pool) = QuicEndpointPool::new(4) else {
+            // Skip gracefully on IPv4-only CI containers lacking `[::]:0` bind support
+            return;
+        };
+        assert_eq!(pool.stripe_count(), 4);
+
+        let e0 = pool.next_endpoint();
+        let e1 = pool.next_endpoint();
+        let e2 = pool.next_endpoint();
+        let e3 = pool.next_endpoint();
+        let e4 = pool.next_endpoint();
+
+        assert!(!Arc::ptr_eq(&e0, &e1));
+        assert!(!Arc::ptr_eq(&e1, &e2));
+        assert!(!Arc::ptr_eq(&e2, &e3));
+        assert!(Arc::ptr_eq(&e0, &e4));
+    }
 }

@@ -1,0 +1,9 @@
+# proptest-regressions/web/handlers.txt
+
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 1f697cf6e0a5878272806d823ca27529696ba8cae92e0456209f5d77bc0c757b # shrinks to raw = " -\u{cd5}"
