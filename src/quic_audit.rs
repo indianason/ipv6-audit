@@ -18,7 +18,7 @@ fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
     static CONFIG: OnceLock<Result<ClientConfig, String>> = OnceLock::new();
     CONFIG
         .get_or_init(|| {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
             let mut root_store = rustls::RootCertStore::empty();
             let cert_result = rustls_native_certs::load_native_certs();
@@ -165,5 +165,16 @@ mod tests {
         assert!(!Arc::ptr_eq(&e1, &e2));
         assert!(!Arc::ptr_eq(&e2, &e3));
         assert!(Arc::ptr_eq(&e0, &e4));
+    }
+
+    #[test]
+    fn pq_aws_lc_rs_provider_prioritizes_x25519_mlkem768() {
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+        let first_group = provider
+            .kx_groups
+            .first()
+            .expect("aws-lc-rs provider must expose key exchange groups")
+            .name();
+        assert_eq!(first_group, rustls::NamedGroup::X25519MLKEM768);
     }
 }

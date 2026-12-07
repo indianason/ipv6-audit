@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -126,12 +130,17 @@ jobs:
           name: binary-x86_64-unknown-linux-musl
           path: release-assets
 
-      - name: Package Viettel IDC Bundle & SHA-256 Checksums
+      - name: Package Reproducible Viettel IDC Bundle & SHA-256 Checksums
         run: |
-          chmod +x release-assets/ipv6-audit-linux-amd64
+          chmod 0755 release-assets/ipv6-audit-linux-amd64
           cp .env.production.example release-assets/.env.production.example
-          tar -czf release-assets/ipv6-audit-linux-amd64.tar.gz \
-            -C release-assets ipv6-audit-linux-amd64 .env.production.example
+          chmod 0644 release-assets/.env.production.example
+          SOURCE_EPOCH="$(git log -1 --format=%ct)"
+          tar --sort=name \
+              --mtime="@${SOURCE_EPOCH}" \
+              --owner=0 --group=0 --numeric-owner \
+              -cf - -C release-assets ipv6-audit-linux-amd64 .env.production.example \
+            | gzip -n -9 > release-assets/ipv6-audit-linux-amd64.tar.gz
           rm release-assets/.env.production.example
           (
             cd release-assets
@@ -149,15 +158,24 @@ jobs:
             release-assets/ipv6-audit-linux-amd64
             release-assets/ipv6-audit-linux-amd64.tar.gz
 
-      - name: Create GitHub Release via Native GitHub CLI
+      - name: Create or Update GitHub Release Idempotently
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" \
-            release-assets/ipv6-audit-windows-amd64.exe \
-            release-assets/ipv6-audit-linux-amd64 \
-            release-assets/ipv6-audit-linux-amd64.tar.gz \
-            release-assets/SHA256SUMS.txt \
-            --title "Transvina IPv6-Audit ${RELEASE_TAG}" \
-            --generate-notes
+          ASSETS=(
+            release-assets/ipv6-audit-windows-amd64.exe
+            release-assets/ipv6-audit-linux-amd64
+            release-assets/ipv6-audit-linux-amd64.tar.gz
+            release-assets/SHA256SUMS.txt
+          )
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release ${RELEASE_TAG} already exists; clobbering assets atomically to match fresh SLSA attestation..."
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --draft=false --title "Transvina IPv6-Audit ${RELEASE_TAG}"
+          else
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --verify-tag \
+              --title "Transvina IPv6-Audit ${RELEASE_TAG}" \
+              --generate-notes
+          fi
