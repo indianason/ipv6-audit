@@ -1,0 +1,7 @@
+# Protect privileged execution, dependency lockfiles, and DB DDL
+
+/.github/            @indianason
+/Cargo.toml          @indianason
+/Cargo.lock          @indianason
+/migrations/         @indianason
+/src/web/admin_auth.rs @indianason

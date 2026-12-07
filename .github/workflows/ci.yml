@@ -1,0 +1,86 @@
+name: CI Doctrine & PostgreSQL 16 Verification
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  doctrine:
+    name: Enforce 3-Tier Testing Doctrine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ipv6audit
+          POSTGRES_PASSWORD: ci_ephemeral_pg16_password
+          POSTGRES_DB: ipv6_audit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ipv6audit -d ipv6_audit_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Harden Runner (EDR + Cargo Secure Registry Cooldown)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          secure-registry: true
+
+      - name: Checkout Source (Zero Persisted Credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Stable Rust Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+
+      - name: Restore Rust Dependency Cache
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+
+      - name: Guard Against Tracked .env Secrets
+        run: |
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "FATAL: .env is tracked in Git!"
+            exit 1
+          fi
+
+      - name: Enforce Formatting & Clippy Invariants (--locked)
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Execute Tier 1 & Tier 2 + HTTP/PDF Black-Box Suite
+        run: cargo test --locked -j 2
+
+      - name: Execute Tier 3 Live PostgreSQL 16 Migrations & PDPL Constraints
+        env:
+          DATABASE_URL: postgres://ipv6audit:ci_ephemeral_pg16_password@127.0.0.1:5432/ipv6_audit_test?sslmode=disable
+        run: |
+          cargo test --lib --locked infra::pg_repository::tests::tier3_pg_repository_roundtrip -- --ignored --exact
+          cargo test --lib --locked infra::pg_visitor_repository::tests::tier3_pg_visitor_repository_roundtrip_and_pdpl_mask_check -- --ignored --exact
+
+      - name: Enforce RustSec Supply-Chain Vulnerability Audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
