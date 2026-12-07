@@ -238,7 +238,7 @@ impl Application {
         visitor_sink: VisitorTelemetrySink,
         limits: ConcurrencyLimits,
     ) -> anyhow::Result<Self> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         let http_client =
             crate::domain::primitives::build_ipv6_http_client(Duration::from_secs(5))?;

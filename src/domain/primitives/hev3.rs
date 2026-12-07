@@ -685,7 +685,7 @@ fn shared_tls_configs() -> Result<&'static TlsTcpConfigs, AuditError> {
     static CONFIGS: OnceLock<Result<TlsTcpConfigs, String>> = OnceLock::new();
     CONFIGS
         .get_or_init(|| {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
             let mut root_store = rustls::RootCertStore::empty();
             let cert_result = rustls_native_certs::load_native_certs();

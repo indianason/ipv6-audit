@@ -181,36 +181,13 @@ fn build_owasp_argon2() -> Result<Argon2<'static>, String> {
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
 
-/*
 /// Generates an OWASP Argon2id PHC string (`v=19, m=19456 KiB, t=2, p=1`, 128-bit CSPRNG salt).
 pub fn hash_admin_password_phc(username: &str, password: &str) -> Result<String, String> {
     let clean_user = validate_admin_username(username)?;
     validate_admin_passphrase(&clean_user, password)?;
 
     let mut salt_bytes = [0u8; 16];
-    rustls::crypto::ring::default_provider()
-        .secure_random
-        .fill(&mut salt_bytes)
-        .map_err(|_| "OS CSPRNG unavailable while generating Argon2id salt".to_string())?;
-
-    let salt =
-        SaltString::encode_b64(&salt_bytes).map_err(|e| format!("salt encode error: {e}"))?;
-    let argon2 = build_owasp_argon2()?;
-
-    argon2
-        .hash_password(password.as_bytes(), &salt)
-        .map(|h| h.to_string())
-        .map_err(|e| format!("argon2id hash failed: {e}"))
-}
-*/
-
-/// Generates an OWASP Argon2id PHC string (`v=19, m=19456 KiB, t=2, p=1`, 128-bit CSPRNG salt).
-pub fn hash_admin_password_phc(username: &str, password: &str) -> Result<String, String> {
-    let clean_user = validate_admin_username(username)?;
-    validate_admin_passphrase(&clean_user, password)?;
-
-    let mut salt_bytes = [0u8; 16];
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .secure_random
         .fill(&mut salt_bytes)
         .map_err(|_| "OS CSPRNG unavailable while generating Argon2id salt".to_string())?;
@@ -545,7 +522,7 @@ impl AdminAuthGuard {
         is_https: bool,
     ) -> Result<String, AdminAuthError> {
         let mut raw_id = [0u8; 32];
-        if rustls::crypto::ring::default_provider()
+        if rustls::crypto::aws_lc_rs::default_provider()
             .secure_random
             .fill(&mut raw_id)
             .is_err()
