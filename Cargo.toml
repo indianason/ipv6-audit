@@ -1,6 +1,6 @@
 [package]
 name = "ipv6-audit"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 authors = ["Transvina"]
 description = "Enterprise IPv6 infrastructure audit and readiness analyzer for the 2026-2030 Vietnamese transition mandate"
@@ -60,7 +60,8 @@ quinn = { version = "0.11.12", default-features = false, features = [
 # Telemetry, Reporting & Validation
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-tracing = "0.1"
+# Strip debug!/trace! file & line metadata from release binaries at compile time
+tracing = { version = "0.1", features = ["release_max_level_info"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "time"] }
 time = { version = "0.3", features = ["formatting", "macros"] }
 thiserror = "2.0"
@@ -122,10 +123,13 @@ http-body-util = "0.1"
 # ==========================================
 [profile.release]
 opt-level = 3
-lto = false
-codegen-units = 16
-panic = "abort"
-strip = true
+lto = "fat"           # Whole-program cross-crate inlining + dead-code elimination (was: false)
+codegen-units = 1     # Single LLVM codegen unit maximizes optimization & folds call boundaries (was: 16)
+# Removing panic = "abort" (restoring default panic = "unwind") activates CatchPanicLayer
+# and Tokio per-task panic isolation — containing any unexpected panic to a single HTTP 500 response
+# with zero daemon downtime.
+# panic = "abort"     # Drops .eh_frame unwind tables that leak function boundaries to Ghidra
+strip = "symbols"     # Strips all symbol and DWARF/PDB debug sections (was: true)
 
 [profile.dev]
 debug = "line-tables-only"
