@@ -20,7 +20,7 @@ jobs:
   build:
     name: Build Standalone Binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: true
       matrix:
@@ -76,13 +76,22 @@ jobs:
         with:
           prefix-key: ${{ matrix.target }}
 
-      - name: Compile Release Binary (--locked)
+      - name: Compile Release Binary (--locked, Path-Scrubbed)
         shell: bash
         env:
           TARGET_TRIPLE: ${{ matrix.target }}
           BIN_NAME: ${{ matrix.bin_name }}
           ASSET_NAME: ${{ matrix.asset_name }}
         run: |
+          RAW_CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          if command -v cygpath >/dev/null 2>&1; then
+            NATIVE_CARGO_SRC="$(cygpath -w "${RAW_CARGO_HOME}/registry/src")"
+            NATIVE_WORKSPACE="$(cygpath -w "${GITHUB_WORKSPACE}")"
+          else
+            NATIVE_CARGO_SRC="${RAW_CARGO_HOME}/registry/src"
+            NATIVE_WORKSPACE="${GITHUB_WORKSPACE}"
+          fi
+          export RUSTFLAGS="--remap-path-prefix=${NATIVE_WORKSPACE}=/app --remap-path-prefix=${NATIVE_CARGO_SRC}=/cargo"
           cargo build --release --locked --target "$TARGET_TRIPLE"
           mkdir -p dist-stage
           cp "target/${TARGET_TRIPLE}/release/${BIN_NAME}" "dist-stage/${ASSET_NAME}"
