@@ -1,56 +1,81 @@
 # Transvina IPv6-Audit (`ipv6-audit`)
 
-[![Rust](https://img.shields.io/badge/rust-1.80%2B-blue.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.85%2B-blue.svg)](https://www.rust-lang.org)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
-[![CI/CD](https://github.com/indianason/ipv6-audit/actions/workflows/release.yml/badge.svg)](https://github.com/indianason/ipv6-audit/actions/workflows/release.yml)
-[![Release](https://img.shields.io/github/v/release/indianason/ipv6-audit)](https://github.com/indianason/ipv6-audit/releases/latest)
+[![CI](https://github.com/indianason/ipv6-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/indianason/ipv6-audit/actions/workflows/ci.yml)
+[![Release](https://github.com/indianason/ipv6-audit/actions/workflows/release.yml/badge.svg)](https://github.com/indianason/ipv6-audit/actions/workflows/release.yml)
+[![Latest Version](https://img.shields.io/github/v/release/indianason/ipv6-audit)](https://github.com/indianason/ipv6-audit/releases/latest)
 
-Enterprise IPv6 infrastructure audit and readiness analyzer engineered for the **2026–2030 Vietnamese IPv6 transition mandate**.
+Enterprise IPv6, HTTP/3 QUIC, and Happy Eyeballs v3 readiness analyzer engineered for Vietnam's **2026–2030 IPv6 transition mandate (Decision 3369/QĐ-BKHCN)** and modern Dual-Stack networks.
 
-`ipv6-audit` compiles into a zero-dependency, single static binary with embedded fonts, templates, and branding. It performs end-to-end DNS introspection, parent TLD glue tracing, Happy Eyeballs v3 (HEv3) QUIC/TCP protocol racing, and strict Layer-7 TLS probing over native IPv6 before compiling executive PDF dossiers and machine-readable CSV reports entirely in RAM.
+## 10-Second Quickstart (`v0.3.2` Single Static Binary)
+
+Zero external runtime dependencies — bilingual fonts, `plotters` waterfall renderer, and Typst PDF engine embedded in-memory; post-quantum `X25519MLKEM768` TLS 1.3 powered by `aws-lc-rs`.
+
+**Linux (`x86_64` static MUSL — SHA-256 verify, self-test & Chrome HEv3 audit):**
+```bash
+curl -fsSLO [https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/SHA256SUMS.txt](https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/SHA256SUMS.txt) && \
+curl -fsSLO [https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-linux-amd64.tar.gz](https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-linux-amd64.tar.gz) && \
+sha256sum -c --ignore-missing SHA256SUMS.txt && \
+tar -xzf ipv6-audit-linux-amd64.tar.gz && chmod +x ipv6-audit-linux-amd64 && \
+./ipv6-audit-linux-amd64 --self-test && \
+./ipv6-audit-linux-amd64 --domain viettel.vn --hev3-audit --emulate chrome
+```
+
+**Windows (`cmd.exe` `x86_64` — verified SHA-256 `a8e10619...`):**
+```bat
+curl.exe -fLO [https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-windows-amd64.exe](https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-windows-amd64.exe)
+certutil -hashfile ipv6-audit-windows-amd64.exe SHA256
+ipv6-audit-windows-amd64.exe --self-test
+ipv6-audit-windows-amd64.exe --domain viettel.vn --hev3-audit --emulate chrome
+```
+
+| HEv3 & QUIC Trap Latency Waterfall | Executive Bilingual Typst PDF Dossier |
+| :---: | :---: |
+| ![Sample Happy Eyeballs v3 Latency Waterfall](docs/assets/typst-waterfall-preview.png) | ![Sample Executive Typst PDF Audit Dossier](docs/assets/typst-pdf-preview.png) |
+
+> **Help Stress-Test `v0.3.2`:** Running NAT64/DNS64, split-horizon `Type-65 HTTPS`/ECH records, strict TLS 1.3 middleboxes, or enterprise WAFs filtering `UDP/443`? Drop odd packet traces or edge-case verdicts in our **[Pinned Edge-Case Issue](https://github.com/indianason/ipv6-audit/issues)**.
 
 ---
 
 ## Features
 
-- **Mechanical Sympathy:** Powered by `tokio` asynchronous I/O, zero-allocation string parsing, and nanosecond-precision `tokio::time::Instant` state machines to strictly enforce protocol racing constraints. Scans dozens of domains concurrently using bounded semaphores.
-- **Happy Eyeballs v3 (HEv3) Protocol Racing:** Probes modern HTTP/3 & QUIC (`quinn` + `rustls`) and mechanically simulates Apple Safari (250ms) and Google Chrome (300ms) connection timers, racing IPv6 QUIC/UDP against legacy IPv4 TCP to measure real-world fallback latency penalties.
-- **Typestate Architecture:** Uses Rust's compiler to mathematically guarantee state transitions (`Pending` -> `InfrastructureResolved` -> `Hev3State`), preventing panics on partial legacy deployments.
-- **Smart Edge Sanitization:** Automatically strips dirty CRM data (e.g., `https://`, URL queries, bracketed IPv6 literals, and paths) before execution.
-- **Deep TLD Validation:** Identifies catastrophic DNS vulnerabilities, such as missing IPv6 Glue Records at the `.vn` registry level.
-- **Zero-Dependency Typst PDF & Charting:** Embeds the Typst typesetting engine (`typst-bake`), `Roboto` fonts, and pure-Rust `plotters` (`ab_glyph`) waterfall charts directly into the binary — no LaTeX, Chromium, or system `fontconfig` libraries required.
+- **5-Gate Protocol Introspection:** Evaluates DNS `AAAA`/`MX`/`NS` parity, RFC 9460 `Type-65 HTTPS`/`SVCB` & Encrypted Client Hello (`ECH`) hints, parent-zone TLD `AAAA` glue records, Layer-7 post-quantum TLS 1.3 (`X25519MLKEM768`), and HTTP/3 QUIC reachability.
+- **Happy Eyeballs v3 (HEv3) Protocol Racing:** Probes HTTP/3 QUIC (`quinn` + `rustls` + `aws-lc-rs`) and simulates Apple Safari (`250ms`) and Google Chrome (`300ms`) race timers, exposing silent **QUIC Trap** fallback stalls when `Type-65 HTTPS` advertises `h3` while `UDP/443` is filtered.
+- **Mechanical Sympathy & Typestate Safety:** Powered by `tokio` async I/O, bounded concurrency semaphores, and compile-time typestate transitions (`Pending` → `InfrastructureResolved` → `Hev3State`) that prevent invalid state handling on broken Dual-Stack rollouts.
+- **NAT64 & Routing Locality Awareness:** Detects DNS64 synthesis (`ipv4only.arpa`) and distinguishes domestic routing from high-latency offshore BGP hairpins.
+- **Smart Edge Sanitization:** Strips raw CRM inputs (`https://`, query strings, ports, paths, and bracketed IPv6 literals) prior to DNS and socket execution.
+- **Zero-Dependency Typst PDF & Charting:** Embeds the Typst typesetting engine (`typst-bake`), `Roboto` fonts, and pure-Rust `plotters` (`ab_glyph`) waterfall charts directly into the binary — no LaTeX, Chromium, or OS `fontconfig` libraries required.
+- **Unified CLI & Self-Hosted Web Portal:** Ships both the batch CLI scanner and an optional Axum/PostgreSQL 16 continuous intelligence server (`serve` / `init-admin`) featuring in-RAM `/24` IPv4 and `/48` IPv6 subnet anonymization aligned with Vietnam PDPL.
 
 ---
 
-## Core Capabilities
+## Installation & Supply-Chain Verification
 
-- **360° DNS Introspection:** Evaluates root `AAAA` routing, Mail Exchange (`MX`) IPv6 readiness, and Authoritative Nameserver (`NS`) dual-stack compliance.
-- **Deep TLD Glue Tracing:** Queries parent registries to verify strict IPv6 glue delegation, identifying domains that drop offline in pure IPv6-only networks.
-- **Layer-7 WAF, TLS & QUIC Probing:** Executes live HTTPS and QUIC handshakes directly against resolved IPv6 addresses to catch silent Web Application Firewall (WAF) drops and UDP/443 blackholes.
-- **In-Memory Executive Reporting:** Generates visual Happy Eyeballs latency waterfall charts, executive-ready Typst PDF audit dossiers, and structured CSV exports with zero external runtime dependencies.
+### Option 1: Pre-Compiled SLSA-Attested Binaries (Recommended)
 
----
+Download standalone binaries from **[Releases](https://github.com/indianason/ipv6-audit/releases/tag/v0.3.2)**:
 
-## Installation
+- **Windows (`x86_64` MSVC):** `ipv6-audit-windows-amd64.exe`
+- **Linux (`x86_64` Static MUSL):** `ipv6-audit-linux-amd64.tar.gz`
 
-### Option 1: Pre-compiled Binaries (Recommended)
+Verify cryptographic Sigstore SLSA build provenance via GitHub CLI before deploying to production servers:
 
-Download the pre-compiled standalone binary for your platform from the **[Releases](https://github.com/indianason/ipv6-audit/releases/latest)** page. No installation required — just drop it into your system path.
-
-- **Windows (Client / Executive Audits):** `ipv6-audit-windows-amd64.exe`
-- **Linux / Viettel IDC Servers (Static MUSL):** `ipv6-audit-linux-amd64`
-
-On Linux servers, grant execution permissions after downloading:
 ```bash
-chmod +x ipv6-audit-linux-amd64
+gh attestation verify ipv6-audit-linux-amd64.tar.gz \
+  --repo indianason/ipv6-audit \
+  --signer-workflow indianason/ipv6-audit/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.3.2
 ```
 
-### Option 2: Build from Source
-Ensure you have [Rust](https://rustup.rs/) installed, then run:
+### Option 2: Build from Source (`--locked`)
+
+Ensure [Rust](https://rustup.rs/) (1.85+) is installed, then compile using the audited lockfile:
+
 ```bash
 git clone [https://github.com/indianason/ipv6-audit.git](https://github.com/indianason/ipv6-audit.git)
 cd ipv6-audit
-cargo install --path .
+cargo install --path . --locked
 ```
 
 ---
@@ -59,84 +84,59 @@ cargo install --path .
 
 ### Single-Target Audit
 
-#### After downloading Pre-compiled Binaries
+Run an audit against a domain with strict parent-TLD `AAAA` glue compliance checks:
 
-Run an audit against a specific domain with strict TLD glue compliance checks:
 ```bash
 ./ipv6-audit-linux-amd64 --domain [https://viettel.vn](https://viettel.vn) --strict-compliance
 ```
-*(On Windows CMD, replace `./ipv6-audit-linux-amd64` with `ipv6-audit-windows-amd64.exe`)*
+*(On Windows `cmd.exe`, replace `./ipv6-audit-linux-amd64` with `ipv6-audit-windows-amd64.exe`, or `ipv6-audit` if installed via Cargo.)*
 
-#### After building from Source
+Simulate Google Chrome's `300ms` Happy Eyeballs v3 fallback timer to measure QUIC Trap penalties and generate in-memory CSV + Typst PDF reports:
 
-```bash
-ipv6-audit -d viettel.vn --strict-compliance
-```
-Note: The `--strict-compliance` flag forces a recursive root-to-TLD trace to enforce IPv6 Glue Record compliance.
-
-Run an audit against a specific domain, simulating Google Chrome's 300ms fallback delay timer to measure the QUIC Trap penalty:
 ```bash
 ipv6-audit --domain [https://aws.amazon.com/](https://aws.amazon.com/) --hev3-audit --emulate chrome
 ```
-*Note: The engine will output structured JSON telemetry, generate an `aws.amazon.com_audit.csv`, and compile a heavily stylized `aws.amazon.com_audit.pdf` featuring the HEv3 waterfall chart.*
 
 ### Batch Infrastructure Audit
 
-#### After downloading Pre-compiled Binaries
-
-Provide a newline-delimited list of domains (`targets.txt`) to audit an entire enterprise portfolio:
-```bash
-./ipv6-audit-linux-amd64 --file targets.txt --strict-compliance
-```
-*(On Windows CMD, replace `./ipv6-audit-linux-amd64` with `ipv6-audit-windows-amd64.exe`)*
-
-For Windows users: Because the executable is completely self-contained, you can run it from any directory (such as your `Downloads` folder) by providing the absolute path to your target list:
-```DOS
-ipv6-audit-windows-amd64.exe --file C:\Users\Admin\Downloads\targets.txt --strict-compliance
-```
-```DOS
-ipv6-audit-windows-amd64.exe --file C:\Users\Admin\Downloads\targets.txt --hev3-audit --emulate chrome
-```
-
-#### After building from Source
+Provide a newline-delimited list of domains (`targets.txt`) to audit an enterprise portfolio concurrently:
 
 ```bash
-ipv6-audit -i targets.txt --strict-compliance
+./ipv6-audit-linux-amd64 --input targets.txt --strict-compliance
 ```
-*Note: The `--strict-compliance` flag forces a recursive root-to-TLD trace to enforce IPv6 Glue Record compliance.*
 
-Provide a newline-delimited list of domains (`targets.txt`) to audit an entire enterprise portfolio concurrently:
-```bash
-ipv6-audit -i targets.txt --hev3-audit --emulate safari
+*(On Windows `cmd.exe`, run from any directory using an explicit path to your target list:)*
+
+```bat
+ipv6-audit-windows-amd64.exe --input "%USERPROFILE%\Downloads\targets.txt" --strict-compliance
+ipv6-audit-windows-amd64.exe --input "%USERPROFILE%\Downloads\targets.txt" --hev3-audit --emulate safari
 ```
 
 ---
 
 ## Audit Report Metrics
 
-The generated PDF and CSV dossiers include the following telemetry points for each target domain:
+Generated PDF and CSV dossiers include the following telemetry fields per target:
 
 | Field Name | Description |
 | :--- | :--- |
-| `web_ipv6_ready` | Does the root domain have a valid AAAA routing record? |
-| `web_ipv6_reachable` | Did the TLS client successfully complete a Layer-7 HTTP probe over IPv6? |
-| `mx_ipv6_ready` | Does the corporate Mail Exchange support IPv6 routing? |
-| `ns_ipv6_ready` | Do the Authoritative Nameservers support IPv6 routing? |
-| `strict_glue_ready` | Does the parent TLD registry contain the correct IPv6 delegation? |
-| `fallback_penalty_ms` | Measured latency penalty (ms) - the wasted milliseconds a user waited for IPv6 QUIC before falling back to IPv4 (rendered as a waterfall chart in the PDF dossier). |
-| `vulnerability_status` | The final synthesized architectural diagnosis (e.g., Critical Web Down, QUIC Trap Latency). |
+| `web_ipv6_ready` | Root domain publishes a valid `AAAA` routing record. |
+| `web_ipv6_reachable` | Layer-7 HTTPS/TLS 1.3 handshake succeeded over native IPv6. |
+| `mx_ipv6_ready` | Mail Exchange (`MX`) hosts support IPv6 routing. |
+| `ns_ipv6_ready` | Authoritative Nameservers (`NS`) support Dual-Stack IPv6 queries. |
+| `strict_glue_ready` | Parent TLD registry (e.g., `.vn`) serves matching IPv6 `AAAA` glue delegation. |
+| `fallback_penalty_ms` | Measured Happy Eyeballs v3 fallback penalty (`ms`) waited on IPv6 QUIC before falling back to IPv4 (rendered in the PDF waterfall chart). |
+| `vulnerability_status` | Synthesized architectural diagnosis (e.g., `Critical Web Down`, `QUIC Trap Latency`). |
 
 ---
 
 ## Architecture & Quality Doctrine
 
-Built in Rust following a strict **3-Tier Testing Doctrine** and automated DevSecOps CI/CD (`cargo audit --deny warnings`, `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings`):
+Engineered under a **3-Tier Testing Doctrine** enforced on every pull request (`cargo audit --deny warnings`, `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings`):
 
-* **Tier 1 (Domain Invariants):** Property-based testing (`proptest`) validating domain sanitization, bracketed IPv6 parsing, HEv3 QUIC fallback state machine transitions, and diagnosis synthesis.
-
-* **Tier 2 (Unit & Doc Verification):** Deterministic validation of DNS primitives, sanitization rules, public API doc-tests, and DTO mappings.
-
-* **Tier 3 (Black-Box Integration):** Network chaos simulation (`wiremock`) and end-to-end embedded Typst PDF/CSV rendering tests.
+- **Tier 1 (Domain Invariants):** Property-based testing (`proptest`) covering input sanitization, bracketed IPv6 parsing, HEv3 QUIC fallback state machines, PDPL `/24` & `/48` subnet bit-masking, and diagnosis synthesis.
+- **Tier 2 (Unit & Doc Verification):** Deterministic evaluation of DNS/SVCB primitives, timers, public API doc-tests, and DTO mappings.
+- **Tier 3 (Black-Box Integration):** Network fault simulation (`wiremock`), PostgreSQL 16 repository integration, and end-to-end embedded Typst PDF/CSV rendering checks.
 
 ---
 
