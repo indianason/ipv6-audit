@@ -18,7 +18,12 @@ use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
-use crate::web::{admin_auth::AdminAuthGuard, handlers::*, state::AppState};
+use crate::web::{
+    admin_auth::AdminAuthGuard,
+    commercial::{serve_og_card, CommercialProfile},
+    handlers::*,
+    state::AppState,
+};
 
 const FAVICON_ICO: &[u8] = include_bytes!("../../assets/favicon.ico");
 
@@ -120,9 +125,23 @@ pub fn build_router(state: AppState) -> Router {
 }
 
 pub fn build_router_with_limits(state: AppState, limits: ConcurrencyLimits) -> Router {
+    build_router_with_commercial(state, limits, CommercialProfile::from_env())
+}
+
+// pub fn build_router_with_limits(state: AppState, limits: ConcurrencyLimits) -> Router {
+// let audit_semaphore = Arc::new(Semaphore::new(limits.max_concurrent_audits.max(1)));
+// let pdf_semaphore = Arc::new(Semaphore::new(limits.max_concurrent_pdfs.max(1)));
+// let admin_guard = Arc::new(AdminAuthGuard::new());
+
+pub fn build_router_with_commercial(
+    state: AppState,
+    limits: ConcurrencyLimits,
+    commercial: CommercialProfile,
+) -> Router {
     let audit_semaphore = Arc::new(Semaphore::new(limits.max_concurrent_audits.max(1)));
     let pdf_semaphore = Arc::new(Semaphore::new(limits.max_concurrent_pdfs.max(1)));
     let admin_guard = Arc::new(AdminAuthGuard::new());
+    let commercial_ext = Arc::new(commercial);
 
     // Public probe & portal routes (CORS enabled for ip4./ip6. dual-stack browser racing)
     let public_cors = CorsLayer::new()
@@ -144,12 +163,14 @@ pub fn build_router_with_limits(state: AppState, limits: ConcurrencyLimits) -> R
 
     let public_router = Router::new()
         .route("/", get(index_handler))
+        .route("/og-card.png", get(serve_og_card)) // New
         .merge(favicon_router())
         .route("/api/ping", get(ping_handler))
         .route("/api/wan-ping", get(wan_ping_handler))
         .route("/api/whoami", get(whoami_handler))
         .route("/api/audit", audit_route)
         .route("/api/audit/{domain}/pdf", pdf_route)
+        .layer(Extension(commercial_ext)) // New
         .layer(public_cors);
 
     // Same-origin NOC Admin Console & Telemetry APIs (ZERO wildcard CORS, 1 KiB login body cap)

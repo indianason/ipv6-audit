@@ -10,11 +10,13 @@
 #let records = json("dossier.json")
 #let is_vi = meta.lang == "vi"
 
+#let app_ver = meta.at("app_version", default: "v0.3.3")
+
 #let t = if is_vi {
   (
-    kicker: "TRANSVINA IPV6-AUDIT · HỒ SƠ KIỂM TOÁN HẠ TẦNG v0.3.0",
+    kicker: "TRANSVINA IPV6-AUDIT · HỒ SƠ KIỂM TOÁN HẠ TẦNG " + app_ver,
     title: "Báo Cáo Đánh Giá Sẵn Sàng IPv6 & Đua Giao Thức HEv3",
-    subtitle: "Đối chiếu Lộ trình Chuyển đổi IPv6 Quốc gia 2026–2030 (VNNIC) & RFC 8305 / HTTP/3 QUIC",
+    subtitle: "Đối chiếu Quyết định 3369/QĐ-BKHCN (Lộ trình IPv6 2026–2030 · VNNIC) & RFC 8305 / RFC 9460 HTTP/3 QUIC",
     lang_tag: "NGÔN NGỮ: TIẾNG VIỆT (VI)",
     audited_at_lbl: "Thời điểm kiểm toán:",
     kpi_total: "TỔNG TÊN MIỀN",
@@ -42,15 +44,16 @@
     val_fail: "Thiếu / Lỗi (Fail)",
     val_vantage_skip: "Bỏ qua (Máy trạm IPv4-Only)",
     wf_caption: "Biểu đồ Thác nước Độ trễ Happy Eyeballs v3: Thời gian treo IPv6/QUIC lãng phí (Đỏ) trước khi TCP/IPv4 dự phòng cứu kết nối (Xanh).",
+    wf_caption_headroom: "Biểu đồ Biên an toàn Happy Eyeballs v3: Độ trễ bắt tay IPv6 thắng cuộc (Xanh lam = HTTP/3 QUIC · Xanh lá = TLS 1.3; 0 ms phạt) đối chiếu ngưỡng dự phòng Firefox (50ms), Safari (250ms, Cam) và Chrome (300ms, Đỏ).",
     empty_notice: "Không có dữ liệu tên miền nào trong phiên kiểm toán này.",
-    footer_left: "Transvina IPv6-Audit Engine v0.3.0 · Vận hành tại Viettel IDC · Kết xuất trực tiếp trong RAM",
+    footer_left: "Transvina IPv6-Audit Engine " + app_ver + " · Vận hành tại Viettel IDC · Kết xuất trực tiếp trong RAM",
     page_word: "Trang ",
   )
 } else {
   (
-    kicker: "TRANSVINA IPV6-AUDIT · EXECUTIVE INFRASTRUCTURE DOSSIER v0.3.0",
+    kicker: "TRANSVINA IPV6-AUDIT · EXECUTIVE INFRASTRUCTURE DOSSIER " + app_ver,
     title: "IPv6 Readiness & Happy Eyeballs v3 Audit Dossier",
-    subtitle: "Evaluated against the Vietnam 2026–2030 IPv6 Transition Mandate (VNNIC) & RFC 8305 / HTTP/3 QUIC",
+    subtitle: "Evaluated against Vietnam Decision 3369/QĐ-BKHCN (2026–2030 IPv6 Mandate) & RFC 8305 / RFC 9460 HTTP/3 QUIC",
     lang_tag: "LANGUAGE: ENGLISH (EN)",
     audited_at_lbl: "Audited at:",
     kpi_total: "DOMAINS AUDITED",
@@ -78,8 +81,9 @@
     val_fail: "Missing / Failed",
     val_vantage_skip: "Skipped (Host IPv4-Only)",
     wf_caption: "Happy Eyeballs v3 Latency Waterfall: Wasted IPv6/QUIC stall window (Red) prior to TCP/IPv4 rescue leg (Green).",
+    wf_caption_headroom: "Happy Eyeballs v3 Headroom Waterfall: Winning native IPv6 handshake RTT (Teal = HTTP/3 QUIC · Green = TLS 1.3; 0 ms penalty) benchmarked against Firefox (50ms), Safari (250ms, Amber), and Chrome (300ms, Red) fallback gates.",
     empty_notice: "No audited domain records were supplied for this report.",
-    footer_left: "Transvina IPv6-Audit Engine v0.3.0 · Viettel IDC Ready · Compiled in-RAM via Typst",
+    footer_left: "Transvina IPv6-Audit Engine " + app_ver + " · Viettel IDC Ready · Compiled in-RAM via Typst",
     page_word: "Page ",
   )
 }
@@ -365,6 +369,11 @@
         )
 
         #if r.waterfall_file != none [
+          #let wf_cap = if r.at("waterfall_kind", default: "penalty") == "headroom" {
+            t.wf_caption_headroom
+          } else {
+            t.wf_caption
+          }
           #v(8pt)
           #block(
             width: 100%,
@@ -374,7 +383,7 @@
             [
               #image(r.waterfall_file, width: 100%)
               #v(2pt)
-              #text(size: 7.5pt, style: "italic", fill: subtle)[#t.wf_caption]
+              #text(size: 7.5pt, style: "italic", fill: subtle)[#wf_cap]
             ],
           )
         ]

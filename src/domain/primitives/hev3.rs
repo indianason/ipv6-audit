@@ -31,9 +31,10 @@ use super::types::{
     Hev3Verdict, HttpsRrTelemetry, ValidatedDomain,
 };
 
-const VANTAGE_EGRESS_POS_TTL: Duration = Duration::from_secs(15);
+const VANTAGE_EGRESS_POS_TTL: Duration = Duration::from_secs(60); // Increased from 15.
 const VANTAGE_EGRESS_NEG_TTL: Duration = Duration::from_secs(3);
 const ALT_SVC_HEAD_TIMEOUT: Duration = Duration::from_millis(950);
+const QUIC_TRAP_CONFIRM_TIMEOUT: Duration = Duration::from_millis(900); // New
 
 /// Checks whether THIS auditor machine currently has working outbound Global Unicast IPv6 routing.
 pub async fn has_vantage_ipv6_egress() -> bool {
@@ -74,7 +75,9 @@ pub async fn has_vantage_ipv6_egress() -> bool {
         }
     }
 
-    let reachable = tokio::time::timeout(Duration::from_millis(600), async {
+    // Change 'Duration::from_millis(600)' to 'Duration::from_millis(1350)'
+    // so 1 dropped Wi-Fi TCP SYN can complete its 1,000 ms OS retransmit:
+    let reachable = tokio::time::timeout(Duration::from_millis(1350), async {
         tokio::select! {
             Ok(_) = TcpStream::connect(cf_v6) => true,
             Ok(_) = TcpStream::connect(gg_v6) => true,
@@ -318,7 +321,8 @@ where
     let threshold_ms = fallback_delay.as_millis() as u64;
 
     let race = async {
-        tokio::pin!(quic_fut);
+        // tokio::pin!(quic_fut);
+        let mut quic_fut = Box::pin(quic_fut); // Replace Stack-pin (tokio::pin!) with Heap-pin (Box::pin).
         let head_start = tokio::time::sleep(fallback_delay);
         tokio::pin!(head_start);
 
@@ -340,8 +344,11 @@ where
         };
 
         let tcp_start = Instant::now();
-        let tcp_fut = tcp_factory();
-        tokio::pin!(tcp_fut);
+
+        // let tcp_fut = tcp_factory();
+        // tokio::pin!(tcp_fut);
+
+        let mut tcp_fut = Box::pin(tcp_factory()); // Replace Stack-pin (tokio::pin!) with Heap-pin (Box::pin).
 
         if !quic_still_inflight {
             return match tcp_fut.await {
@@ -455,22 +462,6 @@ where
     let phase_start = Instant::now();
     let timeout_ms = hard_timeout.as_millis() as u64;
 
-    /*
-    let Some(ip2) = backup_ip.filter(|&ip| ip != primary_ip) else {
-        return match tokio::time::timeout(hard_timeout, primary_fut).await {
-            Ok(Ok(_)) => TcpAaaaRaceOutcome::PrimaryConnected {
-                elapsed_ms: phase_start.elapsed().as_millis() as u64,
-                cancelled_backup: false,
-            },
-            Ok(Err(error)) => TcpAaaaRaceOutcome::Rejected {
-                elapsed_ms: (phase_start.elapsed().as_millis() as u64).max(1),
-                error,
-            },
-            Err(_) => TcpAaaaRaceOutcome::BlackholeTimeout { timeout_ms },
-        };
-    };
-    */
-
     // Single-AAAA host (`backup_ip == None`, e.g. `whitehouse.gov`):
     // If no active RST arrives and packet loss drops the initial SYN past the RFC 6298 1000ms RTO,
     // spawn 1 fresh ephemeral-port retry at 1200ms within the same 5000ms hard ceiling.
@@ -478,7 +469,8 @@ where
 
     let Some(ip2) = backup_ip.filter(|&ip| ip != primary_ip) else {
         let single_race = async {
-            tokio::pin!(primary_fut);
+            // tokio::pin!(primary_fut);
+            let mut primary_fut = Box::pin(primary_fut); // Replace Stack-pin (tokio::pin!) with Heap-pin (Box::pin).
             let rto_guard = tokio::time::sleep(SINGLE_AAAA_SYN_RETRY_DELAY);
             tokio::pin!(rto_guard);
 
@@ -499,8 +491,10 @@ where
                 _ = &mut rto_guard => {}
             }
 
-            let retry_fut = backup_factory(primary_ip);
-            tokio::pin!(retry_fut);
+            // let retry_fut = backup_factory(primary_ip);
+            // tokio::pin!(retry_fut);
+            let mut retry_fut = Box::pin(backup_factory(primary_ip)); // Replace Stack-pin (tokio::pin!) with Heap-pin (Box::pin).
+
             let mut first_alive = true;
             let mut retry_alive = true;
             let mut retained_err: Option<TErr> = None;
@@ -558,7 +552,8 @@ where
     };
 
     let race = async {
-        tokio::pin!(primary_fut);
+        // tokio::pin!(primary_fut);
+        let mut primary_fut = Box::pin(primary_fut); // Replace Stack-pin (tokio::pin!) with Heap-pin (Box::pin).
         let head_start = tokio::time::sleep(stagger);
         tokio::pin!(head_start);
 
@@ -595,8 +590,11 @@ where
         }
 
         // Phase 2: AAAA[0] still in flight past stagger; race AAAA[0] and AAAA[1] concurrently
-        let backup_fut = backup_factory(ip2);
-        tokio::pin!(backup_fut);
+
+        // let backup_fut = backup_factory(ip2);
+        // tokio::pin!(backup_fut);
+
+        let mut backup_fut = Box::pin(backup_factory(ip2)); // Replace Stack-pin (tokio::pin!) with Heap-pin (Box::pin).
 
         let mut primary_alive = true;
         let mut backup_alive = true;
@@ -757,7 +755,9 @@ pub async fn execute_tls_tcp_handshake(
         .map_err(|e| AuditError::QuicConnectionFailed(format!("TLS init failed: {e}")))?;
 
     let mut out_buf = Vec::with_capacity(2048);
-    let mut in_buf = [0u8; 8192];
+
+    //let mut in_buf = [0u8; 8192];
+    let mut in_buf = vec![0u8; 8192]; // Replace stack [0u8; 8192] with a heap 'Vec'.
 
     while conn.is_handshaking() {
         flush_rustls_writes(&mut conn, &mut stream, &mut out_buf).await?;
@@ -833,7 +833,10 @@ async fn check_http11_alt_svc_on_addr(target_addr: SocketAddr, domain: &Validate
         std::io::Write::write_all(&mut conn.writer(), req_bytes.as_bytes()).ok()?;
 
         let mut out_buf = Vec::with_capacity(2048);
-        let mut in_buf = [0u8; 4096];
+
+        // let mut in_buf = [0u8; 4096];
+        let mut in_buf = vec![0u8; 4096]; // Replace stack [0u8; 4096] with a heap 'Vec'.
+
         let mut plain_resp = Vec::with_capacity(2048);
 
         loop {
@@ -889,6 +892,7 @@ async fn check_http11_alt_svc_on_addr(target_addr: SocketAddr, domain: &Validate
         .unwrap_or(false)
 }
 
+/*
 #[derive(Debug, Clone, Copy)]
 enum AltSvcProbeResult {
     NotCheckedOrAbsent,
@@ -949,6 +953,123 @@ async fn sample_ipv6_micro_burst(
 
     RollingWindowMetrics::from_samples(&samples)
 }
+*/
+
+#[derive(Debug, Clone, Copy)]
+enum AltSvcProbeResult {
+    NotCheckedOrAbsent,
+    AdvertisedAndQuicOk { quic_rtt_ms: u64 },
+    AdvertisedButQuicDropped,
+    AdvertisedUnprobed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrapConfirmationOutcome {
+    /// Confirmative QUIC probe also failed — UDP/443 is genuinely blocked or blackholed.
+    ConfirmedQuicTrap {
+        elapsed_ms: u64,
+        wasted_stall_ms: u64,
+    },
+    /// UDP/443 QUIC succeeded within `stagger_ms`; Attempt #1 suffered a transient UDP drop.
+    RecoveredOptimalQuic {
+        quic_rtt_ms: u64,
+        had_transient_drop: bool,
+    },
+    /// UDP/443 QUIC is open, but its RTT exceeds `stagger_ms` (e.g. regional/long-haul PoP).
+    RecoveredSlowQuic {
+        quic_rtt_ms: u64,
+        had_transient_drop: bool,
+    },
+}
+
+fn reconcile_trap_with_confirmative_quic(
+    elapsed_ms: u64,
+    wasted_stall_ms: u64,
+    confirmed_quic_ms: Option<u64>,
+    stagger_ms: u64,
+    quic_tcp_gate_ms: u64,
+) -> TrapConfirmationOutcome {
+    let Some(quic_rtt_ms) = confirmed_quic_ms else {
+        return TrapConfirmationOutcome::ConfirmedQuicTrap {
+            elapsed_ms,
+            wasted_stall_ms,
+        };
+    };
+
+    let had_transient_drop = quic_rtt_ms <= quic_tcp_gate_ms;
+    if quic_rtt_ms <= stagger_ms {
+        TrapConfirmationOutcome::RecoveredOptimalQuic {
+            quic_rtt_ms,
+            had_transient_drop,
+        }
+    } else {
+        TrapConfirmationOutcome::RecoveredSlowQuic {
+            quic_rtt_ms,
+            had_transient_drop,
+        }
+    }
+}
+
+async fn sample_ipv6_micro_burst(
+    seed_quic_rtt_ms: Option<u64>,
+    initial_quic_dropped: bool,
+    target_ip: Ipv6Addr,
+    service_port: u16,
+    domain: &ValidatedDomain,
+    quic_endpoint: Option<&Endpoint>,
+) -> RollingWindowMetrics {
+    let mut samples: [Option<u64>; 5] = [None; 5];
+    let quic_addr = SocketAddr::new(IpAddr::V6(target_ip), service_port);
+    let tcp_addr = SocketAddr::new(IpAddr::V6(target_ip), 443);
+
+    if let (Some(first_quic_ms), Some(ep), false) =
+        (seed_quic_rtt_ms, quic_endpoint, domain.is_ip_literal())
+    {
+        let probe_timeout = Duration::from_millis(
+            first_quic_ms
+                .saturating_mul(5)
+                .saturating_div(2)
+                .clamp(800, 2500),
+        );
+        let start_idx = if initial_quic_dropped {
+            // Attempt #1 dropped (`samples[0] = None`), confirmative QUIC succeeded (`samples[1]`)
+            samples[1] = Some(first_quic_ms);
+            2
+        } else {
+            samples[0] = Some(first_quic_ms);
+            1
+        };
+        for slot in &mut samples[start_idx..] {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let t0 = Instant::now();
+            if tokio::time::timeout(
+                probe_timeout,
+                crate::quic_audit::execute_quic_audit(ep, quic_addr, domain),
+            )
+            .await
+            .is_ok_and(|r| r.is_ok())
+            {
+                *slot = Some(t0.elapsed().as_millis() as u64);
+            }
+        }
+    } else {
+        let tcp_timeout = Duration::from_millis(1000);
+        for (idx, slot) in samples.iter_mut().enumerate() {
+            if idx > 0 {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+            let t0 = Instant::now();
+            if tokio::time::timeout(tcp_timeout, TcpStream::connect(tcp_addr))
+                .await
+                .is_ok_and(|r| r.is_ok())
+            {
+                *slot = Some(t0.elapsed().as_millis() as u64);
+            }
+        }
+    }
+
+    RollingWindowMetrics::from_samples(&samples)
+}
 
 impl AuditTarget<InfrastructureResolved> {
     pub async fn verify_layer7(
@@ -976,6 +1097,15 @@ impl AuditTarget<InfrastructureResolved> {
     ) -> DomainReport {
         let mut web_ipv6_reachable = false;
         let mut verified_quic_rtt_ms: Option<u64> = None;
+        // Wire 'quic_tcp_delay' and Confirmative QUIC Probe
+        let mut initial_quic_dropped = false;
+        let stagger_ms = (fallback_delay.as_millis() as u64).max(1);
+        let quic_tcp_delay = if fallback_delay == profile.fallback_delay() {
+            profile.quic_to_tcp_delay(self.state.resolved_ipv4.is_some())
+        } else {
+            fallback_delay
+        };
+        let quic_tcp_gate_ms = (quic_tcp_delay.as_millis() as u64).max(1);
         let mut tcp_advertised_alt_svc_h3 = false;
         let mut status: String;
         let mut probe_rtt_ms: Option<u64> = None;
@@ -1051,7 +1181,10 @@ impl AuditTarget<InfrastructureResolved> {
                             }
                         }
                     },
-                    fallback_delay,
+                    // fallback_delay,
+                    // Pass quic_tcp_delay (instead of fallback_delay) as the 3rd argument to race_hev3_legs(...)
+                    // so Firefox Dual-Stack launches TCP at 150 ms while keeping 50 ms as its stagger_ms
+                    quic_tcp_delay,
                     Duration::from_millis(5000),
                 )
                 .await;
@@ -1065,26 +1198,27 @@ impl AuditTarget<InfrastructureResolved> {
                 hev3_race = Some(outcome.to_race_metrics());
 
                 match outcome {
-                    Hev3Outcome::QuicConnected {
-                        elapsed_ms,
-                        beat_timer: true,
-                    } => {
+                    Hev3Outcome::QuicConnected { elapsed_ms, .. } if elapsed_ms <= stagger_ms => {
                         info!(elapsed_ms, "✅ QUIC won the race on Connection #1!");
                         web_ipv6_reachable = true;
                         verified_quic_rtt_ms = Some(elapsed_ms);
                         probe_rtt_ms = Some(elapsed_ms);
                         fallback_penalty_ms = Some(0);
                         hev3_verdict = Hev3Verdict::OptimalQuic;
+                        hev3_race = Some(Hev3RaceMetrics {
+                            attempts_fired: 1,
+                            winning_attempt: Some(1),
+                            cancelled_attempts: 0,
+                            glam_tier: Some(GlamLatencyTier::from_ms(elapsed_ms)),
+                        });
                         status =
                             "OPTIMIZED: First-visit HTTP/3 QUIC successful. Zero UX Latency Penalty."
-                                .to_string();
+                            .to_string();
                     }
-                    Hev3Outcome::QuicConnected {
-                        elapsed_ms,
-                        beat_timer: false,
-                    } => {
+                    Hev3Outcome::QuicConnected { elapsed_ms, .. } => {
                         warn!(
                             elapsed_ms,
+                            stagger_ms,
                             "QUIC won Attempt #1, but exceeded Happy Eyeballs stagger timer."
                         );
                         web_ipv6_reachable = true;
@@ -1092,9 +1226,14 @@ impl AuditTarget<InfrastructureResolved> {
                         probe_rtt_ms = Some(elapsed_ms);
                         fallback_penalty_ms = Some(0);
                         hev3_verdict = Hev3Verdict::SlowQuicAfterStagger;
+                        hev3_race = Some(Hev3RaceMetrics {
+                            attempts_fired: 2,
+                            winning_attempt: Some(1),
+                            cancelled_attempts: 1,
+                            glam_tier: Some(GlamLatencyTier::from_ms(elapsed_ms)),
+                        });
                         status = format!(
-                            "WARN: Slow IPv6 QUIC ({elapsed_ms}ms exceeded {}ms {} stagger; 1 backup socket cancelled).",
-                            fallback_delay.as_millis(),
+                            "WARN: Slow IPv6 QUIC ({elapsed_ms}ms exceeded {stagger_ms}ms {} stagger; 1 backup socket cancelled).",
                             profile.as_label()
                         );
                     }
@@ -1115,26 +1254,101 @@ impl AuditTarget<InfrastructureResolved> {
                         elapsed_ms,
                         wasted_stall_ms,
                     } => {
-                        let dual_stack_note = if self.state.resolved_ipv4.is_some() {
-                            format!(
-                                " (up to {}ms if UDP/443 is also blocked on IPv4)",
-                                profile.double_stall_tcp_delay_ms()
-                            )
-                        } else {
-                            String::new()
-                        };
-                        warn!(
+                        let confirm_addr =
+                            SocketAddr::new(IpAddr::V6(effective_target_ip), service_port);
+                        let q_start = Instant::now();
+                        let confirmed_quic_ms = tokio::time::timeout(
+                            QUIC_TRAP_CONFIRM_TIMEOUT,
+                            crate::quic_audit::execute_quic_audit(
+                                endpoint,
+                                confirm_addr,
+                                &self.domain,
+                            ),
+                        )
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .map(|_| (q_start.elapsed().as_millis() as u64).max(1));
+
+                        match reconcile_trap_with_confirmative_quic(
                             elapsed_ms,
-                            wasted_stall_ms, "⚠️ QUIC Trap detected on HTTPS-advertised h3 origin."
-                        );
-                        web_ipv6_reachable = true;
-                        probe_rtt_ms = Some(elapsed_ms);
-                        fallback_penalty_ms = Some(wasted_stall_ms);
-                        hev3_verdict = Hev3Verdict::QuicTrap;
-                        status = format!(
-                            "WARNING: QUIC Trap detected. +{wasted_stall_ms}ms {} HEv3 stall ({elapsed_ms}ms total) before TCP fallback{dual_stack_note}.",
-                            profile.as_label()
-                        );
+                            wasted_stall_ms,
+                            confirmed_quic_ms,
+                            stagger_ms,
+                            quic_tcp_gate_ms,
+                        ) {
+                            TrapConfirmationOutcome::RecoveredOptimalQuic {
+                                quic_rtt_ms,
+                                had_transient_drop,
+                            } => {
+                                info!(
+                                    quic_rtt_ms,
+                                    race_elapsed_ms = elapsed_ms,
+                                    "Confirmative UDP/443 QUIC probe succeeded; transient packet drop recovered (not a firewall QUIC Trap)"
+                                );
+                                web_ipv6_reachable = true;
+                                initial_quic_dropped = had_transient_drop;
+                                verified_quic_rtt_ms = Some(quic_rtt_ms);
+                                probe_rtt_ms = Some(quic_rtt_ms);
+                                fallback_penalty_ms = Some(0);
+                                hev3_verdict = Hev3Verdict::OptimalQuic;
+                                status =
+                                    "OPTIMIZED: HTTP/3 QUIC verified on confirmative probe after transient race drop."
+                                        .to_string();
+                            }
+                            TrapConfirmationOutcome::RecoveredSlowQuic {
+                                quic_rtt_ms,
+                                had_transient_drop,
+                            } => {
+                                info!(
+                                    quic_rtt_ms,
+                                    stagger_ms,
+                                    "Confirmative UDP/443 QUIC probe succeeded above stagger; reclassifying from QUIC Trap to SlowQuicAfterStagger"
+                                );
+                                web_ipv6_reachable = true;
+                                initial_quic_dropped = had_transient_drop;
+                                verified_quic_rtt_ms = Some(quic_rtt_ms);
+                                probe_rtt_ms = Some(quic_rtt_ms);
+                                fallback_penalty_ms = Some(0);
+                                hev3_verdict = Hev3Verdict::SlowQuicAfterStagger;
+                                hev3_race = Some(Hev3RaceMetrics {
+                                    attempts_fired: 2,
+                                    winning_attempt: Some(1),
+                                    cancelled_attempts: 1,
+                                    glam_tier: Some(GlamLatencyTier::from_ms(quic_rtt_ms)),
+                                });
+                                status = format!(
+                                    "WARN: Slow IPv6 QUIC ({quic_rtt_ms}ms exceeded {stagger_ms}ms {} stagger; UDP/443 open).",
+                                    profile.as_label()
+                                );
+                            }
+                            TrapConfirmationOutcome::ConfirmedQuicTrap {
+                                elapsed_ms,
+                                wasted_stall_ms,
+                            } => {
+                                let dual_stack_note = if self.state.resolved_ipv4.is_some() {
+                                    format!(
+                                        " (up to {}ms if UDP/443 is also blocked on IPv4)",
+                                        profile.double_stall_tcp_delay_ms()
+                                    )
+                                } else {
+                                    String::new()
+                                };
+                                warn!(
+                                    elapsed_ms,
+                                    wasted_stall_ms,
+                                    "⚠️ Confirmed QUIC Trap: HTTPS advertises h3 while UDP/443 failed both primary and confirmative probes."
+                                );
+                                web_ipv6_reachable = true;
+                                probe_rtt_ms = Some(elapsed_ms);
+                                fallback_penalty_ms = Some(wasted_stall_ms);
+                                hev3_verdict = Hev3Verdict::QuicTrap;
+                                status = format!(
+                                    "WARNING: QUIC Trap detected. +{wasted_stall_ms}ms {} HEv3 stall ({elapsed_ms}ms total) before TCP fallback{dual_stack_note}.",
+                                    profile.as_label()
+                                );
+                            }
+                        }
                     }
                     Hev3Outcome::BothFailed { elapsed_ms } => {
                         warn!(elapsed_ms, "Both IPv6 QUIC and IPv6 TCP probes failed.");
@@ -1284,7 +1498,8 @@ impl AuditTarget<InfrastructureResolved> {
                 if let (Some(endpoint), false) = (quic_endpoint, self.domain.is_ip_literal()) {
                     let q_start = Instant::now();
                     let quic_ok = tokio::time::timeout(
-                        Duration::from_millis(600),
+                        // Duration::from_millis(600),
+                        QUIC_TRAP_CONFIRM_TIMEOUT, // Bump Duration::from_millis(600) to QUIC_TRAP_CONFIRM_TIMEOUT (900 ms).
                         crate::quic_audit::execute_quic_audit(
                             endpoint,
                             effective_addr,
@@ -1323,6 +1538,7 @@ impl AuditTarget<InfrastructureResolved> {
                 Some(if web_ipv6_reachable {
                     sample_ipv6_micro_burst(
                         verified_quic_rtt_ms,
+                        initial_quic_dropped, // New
                         effective_target_ip,
                         burst_port,
                         &self.domain,
@@ -1349,7 +1565,8 @@ impl AuditTarget<InfrastructureResolved> {
                 }
                 AltSvcProbeResult::AdvertisedButQuicDropped => {
                     tcp_advertised_alt_svc_h3 = true;
-                    let stall_ms = (fallback_delay.as_millis() as u64).max(1);
+                    // let stall_ms = (fallback_delay.as_millis() as u64).max(1);
+                    let stall_ms = quic_tcp_gate_ms;
                     let repeat_total_ms = stall_ms + probe_rtt_ms.unwrap_or(0);
                     warn!(
                         stall_ms,
@@ -1655,6 +1872,45 @@ mod tests {
                 backup_ip: healthy_backup,
                 elapsed_ms: 24,
                 cancelled_primary: false,
+            }
+        );
+    }
+
+    #[test]
+    fn trap_reconciliation_distinguishes_firewall_block_transient_drop_and_slow_quic() {
+        // 1. Confirmative QUIC failed -> true firewall UDP/443 QUIC Trap
+        assert_eq!(
+            reconcile_trap_with_confirmative_quic(464, 303, None, 300, 300),
+            TrapConfirmationOutcome::ConfirmedQuicTrap {
+                elapsed_ms: 464,
+                wasted_stall_ms: 303,
+            }
+        );
+
+        // 2. Safari 250ms: transient Wi-Fi UDP drop on Attempt #1, confirmative QUIC succeeds in 82ms
+        assert_eq!(
+            reconcile_trap_with_confirmative_quic(853, 257, Some(82), 250, 250),
+            TrapConfirmationOutcome::RecoveredOptimalQuic {
+                quic_rtt_ms: 82,
+                had_transient_drop: true,
+            }
+        );
+
+        // 3. Firefox 50ms stagger / 150ms TCP gate: confirmative QUIC succeeds in 82ms (> 50ms stagger)
+        assert_eq!(
+            reconcile_trap_with_confirmative_quic(231, 152, Some(82), 50, 150),
+            TrapConfirmationOutcome::RecoveredSlowQuic {
+                quic_rtt_ms: 82,
+                had_transient_drop: true,
+            }
+        );
+
+        // 4. Long-haul US origin on Safari 250ms: steady 290ms QUIC RTT, zero transient drop
+        assert_eq!(
+            reconcile_trap_with_confirmative_quic(280, 250, Some(290), 250, 250),
+            TrapConfirmationOutcome::RecoveredSlowQuic {
+                quic_rtt_ms: 290,
+                had_transient_drop: false,
             }
         );
     }

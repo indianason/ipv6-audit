@@ -13,7 +13,7 @@ use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, Env
 use crate::{
     domain::AuditDossierRepository,
     infra::{MemoryAuditRepository, PgAuditRepository, PgVisitorRepository, VisitorTelemetrySink},
-    web::{build_router_with_limits, state::AppState, ConcurrencyLimits},
+    web::{build_router_with_commercial, state::AppState, CommercialProfile, ConcurrencyLimits},
 };
 
 fn load_single_dotenv_file(path: &Path) {
@@ -75,36 +75,6 @@ fn env_flag_default_true(name: &str) -> bool {
         Err(_) => true,
     }
 }
-
-/*
-fn validate_production_admin_guard() -> anyhow::Result<()> {
-    let is_prod = std::env::var("APP_ENV")
-        .map(|s| s.trim().eq_ignore_ascii_case("production"))
-        .unwrap_or(false);
-    if !is_prod {
-        return Ok(());
-    }
-
-    let token = std::env::var("ADMIN_API_TOKEN")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-
-    match token {
-        None => {
-            anyhow::bail!(
-                "APP_ENV=production requires a strong ADMIN_API_TOKEN (>= 24 chars, e.g. `openssl rand -hex 32`)"
-            );
-        }
-        Some(tok) if tok.len() < 24 || tok.starts_with("CHANGE_ME") || tok.starts_with("dev-") => {
-            anyhow::bail!(
-                "APP_ENV=production rejected weak or placeholder ADMIN_API_TOKEN (must be >= 24 random chars)"
-            );
-        }
-        Some(_) => Ok(()),
-    }
-}
-*/
 
 fn validate_production_admin_guard() -> anyhow::Result<()> {
     let account_cfg =
@@ -220,7 +190,16 @@ impl Application {
                 }
             };
 
-        Self::build_with_repos(bind, repo, visitor_sink, ConcurrencyLimits::default()).await
+        // Self::build_with_repos(bind, repo, visitor_sink, ConcurrencyLimits::default()).await
+
+        Self::build_with_repos(
+            bind,
+            repo,
+            visitor_sink,
+            ConcurrencyLimits::default(),
+            CommercialProfile::from_env(),
+        )
+        .await
     }
 
     /// Constructs the application with an injected repository and bulkhead limits (used by Tier-3 tests).
@@ -229,7 +208,14 @@ impl Application {
         repo: Arc<dyn AuditDossierRepository>,
         limits: ConcurrencyLimits,
     ) -> anyhow::Result<Self> {
-        Self::build_with_repos(bind, repo, VisitorTelemetrySink::new_in_memory(), limits).await
+        Self::build_with_repos(
+            bind,
+            repo,
+            VisitorTelemetrySink::new_in_memory(),
+            limits,
+            CommercialProfile::default(),
+        )
+        .await
     }
 
     async fn build_with_repos(
@@ -237,6 +223,7 @@ impl Application {
         repo: Arc<dyn AuditDossierRepository>,
         visitor_sink: VisitorTelemetrySink,
         limits: ConcurrencyLimits,
+        commercial: CommercialProfile,
     ) -> anyhow::Result<Self> {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
@@ -272,7 +259,9 @@ impl Application {
         let port = listener.local_addr()?.port();
         let state = AppState::new(repo, http_client, resolver, quic_pool)
             .with_visitor_sink(visitor_sink.clone());
-        let router = build_router_with_limits(state, limits);
+        // let router = build_router_with_limits(state, limits);
+        // Replace `build_router_with_limits(state, limits)`:
+        let router = build_router_with_commercial(state, limits, commercial);
 
         Ok(Self {
             port,

@@ -98,6 +98,28 @@ impl BrowserProfile {
             .saturating_add(self.next_attempt_interval_ms(2))
     }
 
+    /// Cumulative delay before TCP (`v6/H2`) fires on an `HTTPS alpn="h3"` origin:
+    /// - Safari: 250ms
+    /// - Chrome: 300ms
+    /// - Firefox: 150ms (`50ms` `v4/H3` + `100ms` `v6/TCP`) on Dual-Stack origins, or `50ms` on IPv6-only origins.
+    pub const fn quic_to_tcp_delay_ms(self, has_ipv4_fallback: bool) -> u64 {
+        match self {
+            Self::Safari => 250,
+            Self::Chrome => 300,
+            Self::Firefox => {
+                if has_ipv4_fallback {
+                    self.double_stall_tcp_delay_ms()
+                } else {
+                    self.fallback_delay_ms()
+                }
+            }
+        }
+    }
+
+    pub const fn quic_to_tcp_delay(self, has_ipv4_fallback: bool) -> Duration {
+        Duration::from_millis(self.quic_to_tcp_delay_ms(has_ipv4_fallback))
+    }
+
     /*
     /// Infers the profile from an HTTP `User-Agent` header.
     /// Checks Firefox tokens (`Firefox/`, `FxiOS/`) and Chromium tokens (`Chrome/`, `CriOS/`)
@@ -267,5 +289,13 @@ mod tests {
         assert!(!dossier.has_degraded_ipv6_for(BrowserProfile::Safari));
         assert!(!dossier.has_degraded_ipv6_for(BrowserProfile::Chrome));
         assert!(dossier.has_degraded_ipv6_for(BrowserProfile::Firefox));
+    }
+
+    #[test]
+    fn firefox_quic_to_tcp_gate_is_150ms_dual_stack_and_50ms_ipv6_only() {
+        assert_eq!(BrowserProfile::Firefox.quic_to_tcp_delay_ms(true), 150);
+        assert_eq!(BrowserProfile::Firefox.quic_to_tcp_delay_ms(false), 50);
+        assert_eq!(BrowserProfile::Safari.quic_to_tcp_delay_ms(true), 250);
+        assert_eq!(BrowserProfile::Chrome.quic_to_tcp_delay_ms(true), 300);
     }
 }

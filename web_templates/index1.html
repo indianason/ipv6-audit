@@ -3,15 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ipv6.transvina.vn · Đua kết nối IPv4 vs IPv6 &amp; Kiểm tra hạ tầng .vn</title>
-  <meta name="description" content="Theo dõi trình duyệt đua IPv4 vs IPv6 (RFC 8305 / HEv3) trực tiếp, kiểm tra hạ tầng tên miền .vn và xuất hồ sơ PDF Typst tại Viettel IDC.">
-  <link rel="alternate" hreflang="vi" href="https://ipv6.transvina.vn/">
-  <link rel="alternate" hreflang="en" href="https://ipv6.transvina.vn/?lang=en">
-  <!-- <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0e14' stroke='%2322d3ee' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='14' fill='%2322d3ee'%3Ev6%3C/text%3E%3C/svg%3E"> -->
+  <title>{{PAGE_TITLE}}</title>
+  <meta name="description" content="Theo dõi trình duyệt đua IPv4 vs IPv6 (RFC 8305 / HEv3 &amp; HTTP/3 QUIC) trực tiếp, phát hiện Bẫy QUIC (+300ms), kiểm tra Glue AAAA .vn và xuất hồ sơ PDF Typst theo Quyết định 3369/QĐ-BKHCN.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="{{PUBLIC_ORIGIN}}/">
+  <link rel="alternate" hreflang="vi" href="{{PUBLIC_ORIGIN}}/">
+  <link rel="alternate" hreflang="en" href="{{PUBLIC_ORIGIN}}/?lang=en">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{OG_SITE_NAME}}">
+  <meta property="og:title" content="{{PAGE_TITLE}}">
+  <meta property="og:description" content="Công cụ chẩn đoán 5 cổng IPv6 Dual-Stack, phát hiện Bẫy QUIC (+300ms), kiểm tra Glue AAAA VNNIC và xuất hồ sơ PDF song ngữ.">
+  <meta property="og:url" content="{{PUBLIC_ORIGIN}}/">
+  <meta property="og:image" content="{{PUBLIC_ORIGIN}}/og-card.png">
+  <meta property="og:image:secure_url" content="{{PUBLIC_ORIGIN}}/og-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="5-Gate Happy Eyeballs v3 &amp; HTTP/3 QUIC Waterfall">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{PAGE_TITLE}}">
+  <meta name="twitter:image" content="{{PUBLIC_ORIGIN}}/og-card.png">
   <link rel="icon" href="/favicon.ico" sizes="any">
+  <script id="tvn-json-ld" type="application/ld+json">{{COMMERCIAL_JSON_LD}}</script>
+  <script id="tvn-commercial-config" type="application/json">{{COMMERCIAL_CLIENT_JSON}}</script>
   <style>
     /* =========================================================================
-       Transvina IPv6-Audit (ipv6.transvina.vn) v0.3.0 — Bilingual Web Portal
+       Transvina IPv6-Audit ({{APP_VERSION}}) — Bilingual Web Portal
        Design system faithfully matched to happyeyeballs.net:
        Dark #0a0e14, Cyan #22d3ee = IPv6, Orange #e8953a = IPv4, mono for values.
        Zero external runtime dependencies — ready for Axum include_str! baking.
@@ -1168,6 +1187,109 @@
       background: #0a0e14;
     }
 
+    /* ── Contextual IPv6-MaaS Rescue CTA & B2B/PDPL Authority Footer ─────── */
+    .rescue-cta {
+      margin-bottom: 16px;
+      padding: 15px 16px;
+      border-radius: 8px;
+      border: 1px solid #e8953a55;
+      background: #e8953a0c;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .rescue-cta[data-state="healthy"] {
+      border-color: #34d39945;
+      background: #34d3990a;
+    }
+    .rescue-cta[hidden] { display: none !important; }
+    .rescue-kicker {
+      display: inline-flex;
+      width: max-content;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font: 700 10px/1.2 var(--mono);
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--am);
+      background: #e8953a18;
+      border: 1px solid #e8953a40;
+    }
+    .rescue-cta[data-state="healthy"] .rescue-kicker {
+      color: var(--tls);
+      background: #34d39918;
+      border-color: #34d39940;
+    }
+    .rescue-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--fg); }
+    .rescue-desc { margin: 3px 0 0; font-size: 13px; color: var(--mut); line-height: 1.55; }
+    .rescue-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn-am {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--am);
+      color: #0a0e14;
+      white-space: nowrap;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn-am:hover { opacity: .9; }
+    .btn-am:active { transform: translateY(1px); }
+    .rescue-cta[data-state="healthy"] .btn-am { background: var(--tls); }
+
+    .foot-authority-grid {
+      max-width: 768px;
+      margin: 22px auto 0;
+      padding-top: 18px;
+      border-top: 1px solid var(--bd);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 18px;
+      font-size: 12.5px;
+      color: var(--mut);
+      line-height: 1.6;
+    }
+    .foot-col[hidden] { display: none !important; }
+    .foot-col h3 {
+      margin: 0 0 8px;
+      font: 700 11px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      color: var(--fg);
+    }
+    .foot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+    .foot-list a { color: var(--cy); }
+    .foot-list a:hover { text-decoration: underline; }
+    .mobile-dock { display: none; }
+    @media (max-width: 680px) {
+      body.has-mobile-dock .site-footer { padding-bottom: 84px; }
+      .mobile-dock {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 60;
+        display: flex;
+        background: #0a0e14f5;
+        border-top: 1px solid var(--bd);
+        padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+        backdrop-filter: blur(8px);
+      }
+      .mobile-dock[hidden] { display: none !important; }
+      .mobile-dock a {
+        flex: 1;
+        text-align: center;
+        padding: 7px 4px;
+        font: 600 11.5px/1.2 var(--mono);
+        color: var(--fg);
+        border-right: 1px solid var(--bd);
+      }
+      .mobile-dock a:last-child { border-right: 0; color: var(--am); }
+    }
+
     @media print {
       body > *:not(#pdf-modal) { display: none !important; }
       #pdf-modal {
@@ -1213,7 +1335,7 @@
           <button type="button" class="lang-btn active" id="lang-vi" data-lang="vi" aria-pressed="true">VI</button>
           <button type="button" class="lang-btn" id="lang-en" data-lang="en" aria-pressed="false">EN</button>
         </div>
-        <span class="ver-tag" title="Transvina ipv6-audit v0.3.0">v0.3.0</span>
+        <span class="ver-tag" id="header-ver-tag" title="{{OG_SITE_NAME}} {{APP_VERSION}}">{{APP_VERSION}}</span>
       </div>
     </header>
   </div>
@@ -1401,6 +1523,9 @@
               <span aria-hidden="true">📄</span> <span data-i18n="btn_pdf">Tải hồ sơ PDF (Typst)</span>
             </button>
           </div>
+
+          <!-- Contextual Post-Audit IPv6-MaaS Rescue CTA (Rendered only when TRANSVINA_* contacts exist) -->
+          <aside id="tvn-rescue-cta" class="rescue-cta" hidden aria-live="polite"></aside>
 
           <!-- 7-Cell AuditDossier Telemetry Grid -->
           <div class="conn-grid">
@@ -1606,9 +1731,9 @@
           <div class="api-body">
             <div class="api-curl-bar">
               <span class="api-curl-head" data-i18n="api_example">Ví dụ · curl (-4 / -6)</span>
-              <button type="button" class="copy-btn" data-copy="curl -6 -s https://ipv6.transvina.vn/api/whoami | jq ." data-i18n="btn_copy">Sao chép</button>
+              <button type="button" class="copy-btn" data-copy="curl -6 -s {{PUBLIC_ORIGIN}}/api/whoami | jq ." data-i18n="btn_copy">Sao chép</button>
             </div>
-            <pre class="api-curl"><span class="prompt">$ </span>curl -6 -s https://ipv6.transvina.vn/api/whoami | jq .</pre>
+            <pre class="api-curl"><span class="prompt">$ </span>curl -6 -s {{PUBLIC_ORIGIN}}/api/whoami | jq .</pre>
           </div>
         </details>
 
@@ -1621,9 +1746,9 @@
           <div class="api-body">
             <div class="api-curl-bar">
               <span class="api-curl-head" data-i18n="api_example_ping">Ví dụ · curl</span>
-              <button type="button" class="copy-btn" data-copy="curl -4 -w 'ttfb:%{time_starttransfer}s\n' -o /dev/null -s https://ip4.ipv6.transvina.vn/api/ping" data-i18n="btn_copy">Sao chép</button>
+              <button type="button" class="copy-btn" data-copy="curl -4 -w 'ttfb:%{time_starttransfer}s\n' -o /dev/null -s {{PUBLIC_ORIGIN}}/api/ping" data-i18n="btn_copy">Sao chép</button>
             </div>
-            <pre class="api-curl"><span class="prompt">$ </span>curl -4 -w 'ttfb:%{time_starttransfer}s\n' -o /dev/null -s https://ip4.ipv6.transvina.vn/api/ping</pre>
+            <pre class="api-curl"><span class="prompt">$ </span>curl -4 -w 'ttfb:%{time_starttransfer}s\n' -o /dev/null -s {{PUBLIC_ORIGIN}}/api/ping</pre>
           </div>
         </details>
 
@@ -1636,9 +1761,9 @@
           <div class="api-body">
             <div class="api-curl-bar">
               <span class="api-curl-head" data-i18n="api_example_audit">Ví dụ · curl</span>
-              <button type="button" class="copy-btn" id="api-audit-copy" data-copy="curl -s -X POST https://ipv6.transvina.vn/api/audit -H 'Content-Type: application/json' -d '{&quot;domain&quot;:&quot;viettel.vn&quot;,&quot;profile&quot;:&quot;safari&quot;,&quot;strict_compliance&quot;:true}' | jq ." data-i18n="btn_copy">Sao chép</button>
+              <button type="button" class="copy-btn" id="api-audit-copy" data-copy="curl -s -X POST {{PUBLIC_ORIGIN}}/api/audit -H 'Content-Type: application/json' -d '{&quot;domain&quot;:&quot;viettel.vn&quot;,&quot;profile&quot;:&quot;safari&quot;,&quot;strict_compliance&quot;:true}' | jq ." data-i18n="btn_copy">Sao chép</button>
             </div>
-            <pre class="api-curl" id="api-audit-pre"><span class="prompt">$ </span>curl -s -X POST https://ipv6.transvina.vn/api/audit \
+            <pre class="api-curl" id="api-audit-pre"><span class="prompt">$ </span>curl -s -X POST {{PUBLIC_ORIGIN}}/api/audit \
   -H 'Content-Type: application/json' \
   -d '{"domain":"viettel.vn","profile":"safari","strict_compliance":true}' | jq .</pre>
           </div>
@@ -1653,9 +1778,9 @@
           <div class="api-body">
             <div class="api-curl-bar">
               <span class="api-curl-head" data-i18n="api_example_pdf">Ví dụ · curl</span>
-              <button type="button" class="copy-btn" id="api-pdf-copy" data-copy="curl -sL 'https://ipv6.transvina.vn/api/audit/viettel.vn/pdf?lang=vi' -o ipv6-audit-viettel.vn-vi.pdf" data-i18n="btn_copy">Sao chép</button>
+              <button type="button" class="copy-btn" id="api-pdf-copy" data-copy="curl -sL '{{PUBLIC_ORIGIN}}/api/audit/viettel.vn/pdf?lang=vi' -o ipv6-audit-viettel.vn-vi.pdf" data-i18n="btn_copy">Sao chép</button>
             </div>
-            <pre class="api-curl" id="api-pdf-pre"><span class="prompt">$ </span>curl -sL 'https://ipv6.transvina.vn/api/audit/viettel.vn/pdf?lang=vi' -o ipv6-audit-viettel.vn-vi.pdf</pre>
+            <pre class="api-curl" id="api-pdf-pre"><span class="prompt">$ </span>curl -sL '{{PUBLIC_ORIGIN}}/api/audit/viettel.vn/pdf?lang=vi' -o ipv6-audit-viettel.vn-vi.pdf</pre>
           </div>
         </details>
       </div>
@@ -1690,13 +1815,37 @@
         <a href="https://github.com/indianason/ipv6-audit/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
       </nav>
     </div>
+
+    <div class="foot-authority-grid">
+      <section id="tvn-entity-col" class="foot-col" hidden>
+        <h3 id="tvn-entity-heading"></h3>
+        <ul id="tvn-entity-list" class="foot-list"></ul>
+      </section>
+      <section class="foot-col">
+        <h3 data-i18n="ft_std_title">Chuẩn kỹ thuật &amp; Pháp lý</h3>
+        <ul class="foot-list">
+          <li data-i18n-html="ft_std_1">Quyết định <b>3369/QĐ-BKHCN</b> (Lộ trình IPv6-Only 2026–2030)</li>
+          <li data-i18n-html="ft_std_2"><b>draft-ietf-happy-happyeyeballs-v3-06</b> &amp; <b>RFC 9460</b> (HTTPS/SVCB)</li>
+          <li data-i18n-html="ft_std_3">TLS 1.3 Hậu lượng tử (<b>X25519MLKEM768</b> / AWS-LC) &amp; HTTP/3 QUIC</li>
+        </ul>
+      </section>
+      <section class="foot-col">
+        <h3 data-i18n="ft_pdpl_title">Bảo vệ dữ liệu cá nhân (PDPL)</h3>
+        <p style="margin:0;" data-i18n-html="ft_pdpl_body">
+          Tuân thủ Nghị định 13/2023/NĐ-CP &amp; Luật Bảo vệ dữ liệu cá nhân: <b>không dùng cookie quảng cáo hay trình theo dõi bên thứ ba</b>. Địa chỉ IP truy cập được ẩn danh tự động ngay trên RAM ở mức tiền tố <code class="am">/24</code> (IPv4) và <code class="cy">/48</code> (IPv6).
+        </p>
+      </section>
+    </div>
+
     <p class="foot-note" data-i18n-html="foot_note">
       Dùng <code class="am">ip4.ipv6.transvina.vn</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ip6.ipv6.transvina.vn</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.
     </p>
     <p class="foot-note mut" data-i18n-html="foot_license">
-      Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">v0.3.0</span>
+      Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">{{APP_VERSION}}</span>
     </p>
   </footer>
+
+  <nav id="tvn-mobile-dock" class="mobile-dock" hidden aria-label="NOC Quick Contact"></nav>
 
   <!-- ═════════════════════════════════════════════════════════════════════════
        TYPST EXECUTIVE PDF DOSSIER MODAL
@@ -1716,7 +1865,7 @@
         <div class="pdf-paper">
           <div class="pdf-paper-top">
             <div>
-              <div class="pdf-kicker" id="pdf-kicker-text">TRANSVINA IPV6-AUDIT · BÁO CÁO KỸ THUẬT v0.3.0</div>
+              <div class="pdf-kicker" id="pdf-kicker-text">TRANSVINA IPV6-AUDIT · BÁO CÁO KỸ THUẬT {{APP_VERSION}}</div>
               <div class="pdf-h1" id="pdf-domain">viettel.vn</div>
               <div class="pdf-sub" id="pdf-meta-line">Biên dịch trong RAM bởi typst-bake + Roboto + Plotters</div>
             </div>
@@ -1747,13 +1896,13 @@
 
   <script>
     /* =========================================================================
-       Transvina IPv6-Audit v0.3.0 — Live Bilingual Frontend Engine
+       Transvina IPv6-Audit ({{APP_VERSION}}) — Live Bilingual Frontend Engine
        - Connected directly to Axum endpoints:
          GET /api/whoami (?wan=1 on local dev), GET /api/ping, GET /api/wan-ping,
-         POST /api/audit, GET /api/audit/{domain}/pdf
+         POST /api/audit, GET /api/audit/{domain}/pdf, GET /og-card.png
        - Auto-detects Safari/iOS (250ms), Chrome/Chromium (300ms), and Firefox (50ms x2)
        - Renders Gate-4 micro-burst telemetry, Route Locality (VNIX vs HKG/SIN),
-         and honest Vantage-Point IPv4-Only notices
+         honest Vantage-Point IPv4-Only notices, and optional 12-Factor Commercial CTAs
        ========================================================================= */
     (function () {
       'use strict';
@@ -1772,6 +1921,26 @@
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
       }
+
+      // ── 12-Factor Commercial & Canonical Origin Discovery ──────────────────
+      var COMMERCIAL_CFG = (function () {
+        try {
+          var el = $('tvn-commercial-config');
+          if (el && el.textContent) return JSON.parse(el.textContent);
+        } catch (_) {}
+        return { has_contacts: false, has_entity: false };
+      })();
+
+      var PUBLIC_ORIGIN = (function () {
+        var canonical = document.querySelector('link[rel="canonical"]');
+        var href = canonical ? canonical.getAttribute('href') : '';
+        if (href && href.indexOf('{{') === -1) {
+          return href.replace(/\/+$/, '');
+        }
+        return window.location.origin || 'http://127.0.0.1:8080';
+      })();
+
+      var SITE_BRAND = COMMERCIAL_CFG.brand_name || 'ipv6-audit';
 
       // ── Environment & Split-Stack Endpoint Detection ───────────────────────
       var hostName = (window.location.hostname || '127.0.0.1').toLowerCase();
@@ -1843,7 +2012,7 @@
       // ── Bilingual Dictionary (Vietnamese default + English) ────────────────
       var I18N = {
         vi: {
-          page_title: 'ipv6.transvina.vn · Đua kết nối IPv4 vs IPv6 & Kiểm tra hạ tầng .vn',
+          page_title: SITE_BRAND + ' — Kiểm tra chuẩn Happy Eyeballs v3, HTTP/3 QUIC & Quyết định 3369/QĐ-BKHCN',
           nav_race: 'Đua giao thức',
           nav_audit: 'Kiểm tra .vn',
           nav_quality: 'Chất lượng',
@@ -1911,9 +2080,9 @@
           foot_served: 'Vận hành tại <b>Viettel IDC (Hà Nội)</b>',
           foot_sub: 'Axum · Static MUSL · Typst-Bake · sub-5 ms nội địa Việt Nam',
           foot_note: 'Dùng <code class="am">ip4.ipv6.transvina.vn</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ip6.ipv6.transvina.vn</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.',
-          foot_license: 'Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">v0.3.0</span>',
+          foot_license: 'Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">{{APP_VERSION}}</span>',
           modal_title: 'Xem trước Hồ sơ PDF Điều hành (Typst)',
-          pdf_kicker: 'TRANSVINA IPV6-AUDIT · BÁO CÁO KỸ THUẬT v0.3.0',
+          pdf_kicker: 'TRANSVINA IPV6-AUDIT · BÁO CÁO KỸ THUẬT {{APP_VERSION}}',
           pdf_meta: 'Biên dịch trực tiếp trong RAM bởi typst-bake + Roboto + Plotters · Ngôn ngữ: Tiếng Việt',
           btn_download_pdf: 'Tải PDF gốc (Typst)',
           btn_downloading_pdf: 'Đang kết xuất PDF…',
@@ -1946,10 +2115,16 @@
             'strict_glue_ready (Glue Record .vn)',
             'Độ trễ thăm dò / Phạt HEv3',
             'Định tuyến Địa lý (VNIX vs HKG/SIN)'
-          ]
+          ],
+          ft_std_title: 'Chuẩn kỹ thuật & Pháp lý',
+          ft_std_1: 'Quyết định <b>3369/QĐ-BKHCN</b> (Lộ trình IPv6-Only 2026–2030)',
+          ft_std_2: '<b>draft-ietf-happy-happyeyeballs-v3-06</b> &amp; <b>RFC 9460</b> (HTTPS/SVCB)',
+          ft_std_3: 'TLS 1.3 Hậu lượng tử (<b>X25519MLKEM768</b> / AWS-LC) &amp; HTTP/3 QUIC',
+          ft_pdpl_title: 'Bảo vệ dữ liệu cá nhân (PDPL)',
+          ft_pdpl_body: 'Tuân thủ Nghị định 13/2023/NĐ-CP &amp; Luật Bảo vệ dữ liệu cá nhân: <b>không dùng cookie quảng cáo hay trình theo dõi bên thứ ba</b>. Địa chỉ IP truy cập được ẩn danh tự động ngay trên RAM ở mức tiền tố <code class="am">/24</code> (IPv4) và <code class="cy">/48</code> (IPv6).'
         },
         en: {
-          page_title: 'ipv6.transvina.vn · IPv4 vs IPv6 Connectivity & .vn Infrastructure Audit',
+          page_title: SITE_BRAND + ' — Happy Eyeballs v3, HTTP/3 QUIC & Decision 3369/QĐ-BKHCN Readiness',
           nav_race: 'Race',
           nav_audit: '.vn Audit',
           nav_quality: 'Quality',
@@ -2017,9 +2192,9 @@
           foot_served: 'Served from <b>Viettel IDC (Hanoi)</b>',
           foot_sub: 'Axum · Static MUSL · Typst-Bake · sub-5 ms domestic Vietnam latency',
           foot_note: 'Use <code class="am">ip4.ipv6.transvina.vn</code> to force IPv4 (A-record only) or <code class="cy">ip6.ipv6.transvina.vn</code> to force IPv6 (AAAA-record only). For humans on the CLI: <code>curl -4</code> / <code>curl -6</code> do the same on a dual-stack host.',
-          foot_license: 'Copyright © 2026 <b>Transvina</b> · Licensed under <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">v0.3.0</span>',
+          foot_license: 'Copyright © 2026 <b>Transvina</b> · Licensed under <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">{{APP_VERSION}}</span>',
           modal_title: 'Typst Executive PDF Dossier Preview',
-          pdf_kicker: 'TRANSVINA IPV6-AUDIT · TECHNICAL REPORT v0.3.0',
+          pdf_kicker: 'TRANSVINA IPV6-AUDIT · TECHNICAL REPORT {{APP_VERSION}}',
           pdf_meta: 'Compiled in-RAM via typst-bake + Roboto + Plotters · Language: English',
           btn_download_pdf: 'Download Typst PDF',
           btn_downloading_pdf: 'Compiling PDF…',
@@ -2052,7 +2227,13 @@
             'strict_glue_ready (.vn TLD Glue)',
             'Probe Latency / HEv3 Penalty',
             'Route Locality (VNIX vs HKG/SIN)'
-          ]
+          ],
+          ft_std_title: 'Standards & Regulatory Mandate',
+          ft_std_1: 'Decision <b>3369/QĐ-BKHCN</b> (2026–2030 IPv6-Only Transition Mandate)',
+          ft_std_2: '<b>draft-ietf-happy-happyeyeballs-v3-06</b> &amp; <b>RFC 9460</b> (HTTPS/SVCB)',
+          ft_std_3: 'Post-Quantum TLS 1.3 (<b>X25519MLKEM768</b> / AWS-LC) &amp; HTTP/3 QUIC',
+          ft_pdpl_title: 'Personal Data Protection (PDPL)',
+          ft_pdpl_body: 'Compliant with Vietnam PDPL &amp; Decree 13/2023/NĐ-CP: <b>zero advertising cookies or third-party trackers</b>. Visitor IPs are anonymized automatically in RAM to <code class="am">/24</code> (IPv4) and <code class="cy">/48</code> (IPv6) prefixes.'
         }
       };
 
@@ -2949,14 +3130,6 @@
         var statusText = { vi: 'Đạt chuẩn Dual-Stack', en: 'Compliant Dual-Stack' };
         var summary = { vi: vuln, en: vuln };
 
-        /*
-        if (isIpv4Only) {
-          statusText = { vi: 'Nghiêm trọng: Chỉ IPv4', en: 'Critical: IPv4-Only' };
-          summary = {
-            vi: 'Không tìm thấy bản ghi AAAA cho ' + dossier.domain + '. Website sẽ mất kết nối hoàn toàn trên mạng thuần IPv6 (' + vuln + ').',
-            en: vuln || ('No AAAA record found for ' + dossier.domain + '. Website drops offline on IPv6-only networks.')
-          };
-        */
         if (isIpv4Only) {
           var isNat64 = vuln.indexOf('NAT64') !== -1;
           statusText = isNat64
@@ -2986,18 +3159,7 @@
               : ('CẢNH BÁO [MẠNG MÁY TRẠM IPV4-ONLY]: ' + dossier.domain + ' có bản ghi Web AAAA' + h3Vi + ' (' + gapsVi.join('; ') + '), và máy trạm hiện không có định tuyến IPv6 ra ngoài — tạm bỏ qua đo chủ động Lớp 7.'),
             en: vuln
           };
-        /*
         } else if (isBlackhole) {
-          statusText = {
-            vi: 'Lỗ đen IPv6 / Lỗi Tường lửa (+' + effectivePenaltyMs + 'ms)',
-            en: 'IPv6 Blackhole / L7 Rejected (+' + effectivePenaltyMs + 'ms)'
-          };
-          summary = {
-            vi: 'Có bản ghi AAAA nhưng kết nối Lớp 7 IPv6 bị rơi gói hoặc từ chối. Thiết bị ' + profName + ' bị phạt +' + effectivePenaltyMs + ' ms trước khi chuyển dự phòng về IPv4.',
-            en: vuln
-          };
-        */
-          } else if (isBlackhole) {
           var isNoDefAlpn = vuln.indexOf('no-default-alpn') !== -1;
           statusText = isNoDefAlpn
             ? { vi: 'Khóa cứng H3 no-default-alpn', en: 'Critical: H3 no-default-alpn Lockout' }
@@ -3237,7 +3399,7 @@
             '</svg>';
           return;
         }
-        
+
         // Case B: QUIC Trap Stall or Blackhole — Red IPv6 stall bar + Green TCP/IPv4 rescue bar
         var penalty = report.fallback_penalty_ms;
         var ipv4Ms = report.ipv4_rtt_ms || 28;
@@ -3290,10 +3452,10 @@
         var strict = $('strict-compliance') ? $('strict-compliance').checked : true;
 
         var auditCmd =
-          "curl -s -X POST https://ipv6.transvina.vn/api/audit -H 'Content-Type: application/json' -d '{\"domain\":\"" +
+          "curl -s -X POST " + PUBLIC_ORIGIN + "/api/audit -H 'Content-Type: application/json' -d '{\"domain\":\"" +
           dom + "\",\"profile\":\"" + currentProfile + "\",\"strict_compliance\":" + String(strict) + "}' | jq .";
         var auditPre =
-          '<span class="prompt">$ </span>curl -s -X POST https://ipv6.transvina.vn/api/audit \\\n' +
+          '<span class="prompt">$ </span>curl -s -X POST ' + escapeHtml(PUBLIC_ORIGIN) + '/api/audit \\\n' +
           "  -H 'Content-Type: application/json' \\\n" +
           '  -d \'{"domain":"' + escapeHtml(dom) + '","profile":"' + currentProfile + '","strict_compliance":' + String(strict) + '}\' | jq .';
 
@@ -3301,11 +3463,159 @@
         if ($('api-audit-pre')) $('api-audit-pre').innerHTML = auditPre;
 
         var pdfCmd =
-          "curl -sL 'https://ipv6.transvina.vn/api/audit/" + encodeURIComponent(dom) +
+          "curl -sL '" + PUBLIC_ORIGIN + "/api/audit/" + encodeURIComponent(dom) +
           "/pdf?lang=" + currentLang + "' -o ipv6-audit-" + dom + "-" + currentLang + ".pdf";
         $('api-pdf-path').textContent = '/api/audit/{domain}/pdf?lang=' + currentLang;
         $('api-pdf-pre').innerHTML = '<span class="prompt">$ </span>' + escapeHtml(pdfCmd);
         $('api-pdf-copy').setAttribute('data-copy', pdfCmd);
+      }
+
+      function renderCommercialAuthority() {
+        var isEn = currentLang === 'en';
+        var col = $('tvn-entity-col');
+        var list = $('tvn-entity-list');
+        var heading = $('tvn-entity-heading');
+        if (col && list && heading) {
+          if (!COMMERCIAL_CFG.has_entity && !COMMERCIAL_CFG.has_contacts) {
+            col.hidden = true;
+          } else {
+            heading.textContent = COMMERCIAL_CFG.legal_name || COMMERCIAL_CFG.brand_name || (isEn ? 'Operator' : 'Đơn vị vận hành');
+            list.innerHTML = '';
+            var appendRow = function (lbl, val, href) {
+              if (!val) return;
+              var li = document.createElement('li');
+              var b = document.createElement('b');
+              b.textContent = lbl + ': ';
+              li.appendChild(b);
+              if (href) {
+                var a = document.createElement('a');
+                a.href = href;
+                a.textContent = val;
+                li.appendChild(a);
+              } else {
+                li.appendChild(document.createTextNode(val));
+              }
+              list.appendChild(li);
+            };
+            appendRow(isEn ? 'Tax ID' : 'Mã số thuế', COMMERCIAL_CFG.tax_id);
+            appendRow(isEn ? 'Office / PoP' : 'Trụ sở / Hạ tầng', isEn ? (COMMERCIAL_CFG.address_en || COMMERCIAL_CFG.address_vi) : COMMERCIAL_CFG.address_vi);
+            if (COMMERCIAL_CFG.hotline_display && COMMERCIAL_CFG.hotline_tel_uri) {
+              appendRow('Hotline', COMMERCIAL_CFG.hotline_display, COMMERCIAL_CFG.hotline_tel_uri);
+            }
+            if (COMMERCIAL_CFG.noc_email) {
+              appendRow('Email NOC', COMMERCIAL_CFG.noc_email, 'mailto:' + COMMERCIAL_CFG.noc_email);
+            }
+            col.hidden = false;
+          }
+        }
+
+        var dock = $('tvn-mobile-dock');
+        if (dock) {
+          if (!COMMERCIAL_CFG.has_contacts) {
+            dock.hidden = true;
+            document.body.classList.remove('has-mobile-dock');
+          } else {
+            dock.innerHTML = '';
+            var addDockLink = function (label, href, external) {
+              var a = document.createElement('a');
+              a.href = href;
+              a.textContent = label;
+              if (external) {
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+              }
+              dock.appendChild(a);
+            };
+            addDockLink(isEn ? 'Audit .vn' : 'Kiểm tra .vn', '#audit', false);
+            if (COMMERCIAL_CFG.zalo_url) addDockLink('Zalo NOC', COMMERCIAL_CFG.zalo_url, true);
+            if (COMMERCIAL_CFG.hotline_tel_uri) {
+              addDockLink(isEn ? 'Call NOC' : 'Gọi kỹ sư', COMMERCIAL_CFG.hotline_tel_uri, false);
+            } else if (COMMERCIAL_CFG.noc_email) {
+              addDockLink('Email NOC', 'mailto:' + COMMERCIAL_CFG.noc_email, false);
+            }
+            dock.hidden = false;
+            document.body.classList.add('has-mobile-dock');
+          }
+        }
+      }
+
+      function renderCommercialRescueCta(report) {
+        var box = $('tvn-rescue-cta');
+        if (!box) return;
+        if (!COMMERCIAL_CFG.has_contacts || !report || report.is_error || report.is_vantage_ipv4_only) {
+          box.hidden = true;
+          return;
+        }
+        var isEn = currentLang === 'en';
+        var hasPain = Boolean(
+          report.status_class !== 'ok' ||
+          report.fallback_penalty_ms > 0 ||
+          !report.web_ipv6_ready ||
+          !report.web_ipv6_reachable ||
+          (!report.strict_skipped && !report.strict_glue_ready)
+        );
+        box.setAttribute('data-state', hasPain ? 'pain' : 'healthy');
+        box.innerHTML = '';
+
+        var kicker = document.createElement('span');
+        kicker.className = 'rescue-kicker';
+        kicker.textContent = hasPain
+          ? (isEn ? 'IPv6-MaaS • 2-Hour Rescue SLA' : 'IPv6-MaaS • Cứu hộ hạ tầng 2 giờ')
+          : (isEn ? '5-Gate Verified • 24/7 Drift Guard' : 'Đạt chuẩn 5 cổng • Giám sát trôi cấu hình');
+
+        var bodyDiv = document.createElement('div');
+        var h3 = document.createElement('h3');
+        h3.className = 'rescue-title';
+        h3.textContent = hasPain
+          ? (isEn ? ('Remediate IPv6 / HEv3 bottlenecks on ' + report.domain) : ('Xử lý triệt để điểm nghẽn IPv6 / HEv3 cho ' + report.domain))
+          : (isEn ? (report.domain + ' is Dual-Stack & HEv3 ready') : (report.domain + ' đạt chuẩn Dual-Stack & HEv3'));
+
+        var p = document.createElement('p');
+        p.className = 'rescue-desc';
+        p.textContent = hasPain
+          ? (isEn
+              ? 'Resolve QUIC Traps (+300ms), parent-TLD AAAA glue, ICMPv6 PMTUD, and Dual-Stack HTTP/3 edge shielding in 2 hours without rewriting legacy apps.'
+              : 'Khắc phục Bẫy QUIC (+300ms), bổ sung Glue AAAA VNNIC, mở ICMPv6 PMTUD và bọc biên Dual-Stack HTTP/3 trong 2 giờ mà không cần sửa mã nguồn Legacy.')
+          : (isEn
+              ? 'Export the Typst PDF dossier for Decision 3369/QĐ-BKHCN records or enable 24/7 configuration-drift alerts.'
+              : 'Xuất hồ sơ PDF (Typst) phục vụ nghiệm thu Quyết định 3369/QĐ-BKHCN hoặc bật cảnh báo trôi cấu hình DNS/QUIC 24/7.');
+        bodyDiv.appendChild(h3);
+        bodyDiv.appendChild(p);
+
+        var actions = document.createElement('div');
+        actions.className = 'rescue-actions';
+        if (COMMERCIAL_CFG.zalo_url) {
+          var z = document.createElement('a');
+          z.className = 'btn-am';
+          z.href = COMMERCIAL_CFG.zalo_url;
+          z.target = '_blank';
+          z.rel = 'noopener noreferrer';
+          z.textContent = isEn ? 'Zalo NOC Engineer' : 'Zalo Kỹ sư NOC';
+          actions.appendChild(z);
+        }
+        if (COMMERCIAL_CFG.noc_email) {
+          var m = document.createElement('a');
+          m.className = 'btn-cy';
+          var subj = encodeURIComponent((hasPain ? '[IPv6-MaaS Rescue] ' : '[IPv6 Drift Guard] ') + report.domain);
+          var mailBody = encodeURIComponent('Domain: ' + report.domain + '\nStatus: ' + (report.raw_vulnerability_status || 'Assessment'));
+          m.href = 'mailto:' + COMMERCIAL_CFG.noc_email + '?subject=' + subj + '&body=' + mailBody;
+          m.textContent = hasPain
+            ? (isEn ? 'Send Technical Dossier' : 'Gửi biên bản kỹ thuật')
+            : (isEn ? 'Enable 24/7 Drift Alerts' : 'Đăng ký giám sát 24/7');
+          actions.appendChild(m);
+        }
+        if (COMMERCIAL_CFG.hotline_tel_uri && COMMERCIAL_CFG.hotline_display) {
+          var t = document.createElement('a');
+          t.className = 'btn-ghost';
+          t.href = COMMERCIAL_CFG.hotline_tel_uri;
+          t.textContent = 'Hotline: ' + COMMERCIAL_CFG.hotline_display;
+          actions.appendChild(t);
+        }
+
+        box.appendChild(kicker);
+        box.appendChild(bodyDiv);
+        box.appendChild(actions);
+        box.hidden = false;
       }
 
       function displayAuditReport(report) {
@@ -3351,6 +3661,7 @@
 
         renderRollingMetrics(report, currentLang);
         renderWaterfallSvg(report);
+        renderCommercialRescueCta(report);
         updateApiCurlSnippets();
       }
 
@@ -3383,6 +3694,7 @@
         btn.disabled = true;
         $('audit-result').hidden = true;
         $('audit-burst-panel').hidden = true;
+        if ($('tvn-rescue-cta')) $('tvn-rescue-cta').hidden = true;
         $('audit-loading').hidden = false;
 
         var startMs = performance.now();
@@ -3782,6 +4094,7 @@
         });
 
         syncProfileUi();
+        renderCommercialAuthority();
 
         renderLiveConnectionCard();
         if (currentScenarioKey !== 'live_probe') {

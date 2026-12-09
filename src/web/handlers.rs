@@ -35,6 +35,7 @@ use crate::report::{render_pdf_bytes_with_lang, ReportLang};
 use crate::web::{
     admin_auth::{has_csrf_admin_header, AdminAuthGuard},
     api_error::ApiError,
+    commercial::CommercialProfile,
     state::AppState,
 };
 
@@ -699,11 +700,30 @@ impl<S: Send + Sync> FromRequestParts<S> for AuditClientMeta {
     }
 }
 
+/*
 /// `GET /` — Serves the bilingual Vietnamese/English web portal (`no-store` prevents stale UI HTML).
 pub async fn index_handler() -> Response {
     (
         [(header::CACHE_CONTROL, "no-store, max-age=0")],
         Html(INDEX_HTML),
+    )
+        .into_response()
+}
+*/
+
+/// `GET /` — Serves the bilingual Vietnamese/English web portal (`no-store` prevents stale UI HTML).
+pub async fn index_handler(
+    Extension(commercial): Extension<Arc<CommercialProfile>>,
+    headers: HeaderMap,
+) -> Response {
+    let body = commercial.render_index_bytes(INDEX_HTML, &headers);
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
+        body,
     )
         .into_response()
 }
@@ -1041,14 +1061,15 @@ pub async fn audit_domain_handler(
     let strict = payload.strict_compliance;
     let quic_endpoint = state.next_quic_endpoint();
 
-    let mut report = scan_endpoint_with_profile(
+    // Apply Heap-pin (Box::pin) so it cleanly isolates audit_domain_handler's frame from the Axum router.
+    let mut report = Box::pin(scan_endpoint_with_profile(
         &state.http_client,
         &state.resolver,
         &domain,
         strict,
         quic_endpoint.as_deref(),
         profile,
-    )
+    ))
     .await
     .map_err(|e| ApiError::Internal(format!("audit engine failed for {domain}: {e}")))?;
 
@@ -1423,116 +1444,6 @@ pub async fn admin_login_handler(
         Err(err) => err.into_response(),
     }
 }
-
-/*
-fn is_https_request(headers: &HeaderMap) -> bool {
-    headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|p| p.eq_ignore_ascii_case("https"))
-}
-
-fn is_unproxied_loopback(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> bool {
-    if headers.contains_key("x-forwarded-for") || headers.contains_key("x-real-ip") {
-        let Some(fwd_ip) = extract_forwarded_or_peer_ip(headers, None) else {
-            return false;
-        };
-        if !fwd_ip.is_loopback() {
-            return false;
-        }
-    }
-    match connect_ip {
-        Some(ip) => ip.is_loopback(),
-        None => true,
-    }
-}
-
-/// `GET /admin` — Serves the static NOC & PDPL Admin Console shell (`HttpOnly` cookie auth).
-pub async fn admin_dashboard_page() -> Response {
-    (
-        StatusCode::OK,
-        [
-            (header::CACHE_CONTROL, "no-store, max-age=0"),
-            (
-                header::HeaderName::from_static("content-security-policy"),
-                "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-            ),
-        ],
-        Html(ADMIN_HTML),
-    )
-        .into_response()
-}
-
-/// `GET /api/admin/session` — Reports whether the caller holds an active admin session.
-pub async fn admin_session_status_handler(
-    State(state): State<AppState>,
-    Extension(guard): Extension<Arc<AdminAuthGuard>>,
-    req: Request,
-) -> Response {
-    let headers = req.headers();
-    let connect_ip = req
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|ci| ci.0.ip());
-    let client_ip = extract_forwarded_or_peer_ip(headers, connect_ip);
-    let loopback = is_unproxied_loopback(headers, connect_ip);
-
-    match guard.authorize_request(
-        state.visitor_sink.configured_admin_token(),
-        headers,
-        client_ip,
-        loopback,
-    ) {
-        Ok(mode) => (
-            StatusCode::OK,
-            [(header::CACHE_CONTROL, "no-store, max-age=0")],
-            Json(serde_json::json!({
-                "authenticated": true,
-                "mode": format!("{mode:?}")
-            })),
-        )
-            .into_response(),
-        Err(err) => err.into_response(),
-    }
-}
-
-/// `POST /api/admin/session` — Mints an `HttpOnly; SameSite=Strict` CSPRNG session cookie.
-pub async fn admin_login_handler(
-    State(state): State<AppState>,
-    Extension(guard): Extension<Arc<AdminAuthGuard>>,
-    client_meta: AuditClientMeta,
-    headers: HeaderMap,
-    Json(payload): Json<AdminLoginPayload>,
-) -> Response {
-    if !has_csrf_admin_header(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(serde_json::json!({ "error": "missing X-Requested-With CSRF header" })),
-        )
-            .into_response();
-    }
-
-    let is_https = is_https_request(&headers);
-
-    match guard.authenticate_and_mint_cookie(
-        state.visitor_sink.configured_admin_token(),
-        &payload.token,
-        client_meta.peer_or_forwarded_ip,
-        is_https,
-    ) {
-        Ok(cookie_val) => (
-            StatusCode::OK,
-            [
-                (header::SET_COOKIE, cookie_val.as_str()),
-                (header::CACHE_CONTROL, "no-store, max-age=0"),
-            ],
-            Json(serde_json::json!({ "ok": true })),
-        )
-            .into_response(),
-        Err(err) => err.into_response(),
-    }
-}
-*/
 
 /// `POST /api/admin/logout` — Revokes the active session in RAM and clears the cookie.
 pub async fn admin_logout_handler(
