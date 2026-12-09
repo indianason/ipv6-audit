@@ -11,9 +11,16 @@ use tracing::{info, instrument};
 use crate::domain::errors::AuditError;
 use crate::domain::primitives::ValidatedDomain;
 
+/*
 /// [JON]: Built EXACTLY ONCE per process at application startup and shared across all QUIC socket stripes.
 /// Attaches a 65ms `initial_rtt` (`195ms` Initial PTO per RFC 9002 §6.2.4) so a single dropped local
 /// Wi-Fi/ONT UDP packet retransmits before Safari (250ms) and Chrome (300ms) HEv3 timers expire.
+fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
+*/
+
+/// [JON]: Built EXACTLY ONCE per process at application startup and shared across all QUIC socket stripes.
+/// Attaches an 85ms `initial_rtt` (`255ms` Initial PTO per RFC 9002 §6.2.4) to prevent spurious PTO
+/// bursts on 180–250ms regional 2-RTT post-quantum handshakes while beating Chrome's 300ms HEv3 gate.
 fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
     static CONFIG: OnceLock<Result<ClientConfig, String>> = OnceLock::new();
     CONFIG
@@ -47,7 +54,9 @@ fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
                 .map_err(|e| e.to_string())?;
 
             let mut transport = TransportConfig::default();
-            transport.initial_rtt(Duration::from_millis(65));
+            // transport.initial_rtt(Duration::from_millis(65));
+            transport.initial_rtt(Duration::from_millis(85)); // Increased from 65.
+
             let idle_timeout = IdleTimeout::try_from(Duration::from_secs(5))
                 .map_err(|e| format!("invalid QUIC 5s idle timeout: {e}"))?;
             transport.max_idle_timeout(Some(idle_timeout));

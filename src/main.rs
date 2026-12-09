@@ -251,9 +251,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Initialize Structured JSON Telemetry (driven by RUST_LOG)
     ipv6_audit::startup::init_tracing();
 
+    // let runtime = tokio::runtime::Builder::new_multi_thread()
+    // .enable_all()
+    // .build()?;
+
     let runtime = tokio::runtime::Builder::new_multi_thread()
+        .thread_stack_size(8 * 1024 * 1024)
         .enable_all()
         .build()?;
+
     runtime.block_on(async_main())
 }
 
@@ -318,11 +324,13 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         None => {}
     }
 
+    /*
     if let Some(Commands::Serve { bind, database_url }) = cli.command {
         let app = ipv6_audit::startup::Application::build(bind, database_url).await?;
         app.run_until_stopped().await?;
         return Ok(());
     }
+    */
 
     if !cli.inputs.self_test && cli.inputs.domain.is_none() && cli.inputs.input.is_none() {
         return Err(
@@ -336,11 +344,22 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let domain_profile = DomainBrowserProfile::from(cli.emulate);
+
     let target_display = cli.inputs.domain.as_deref().unwrap_or("Bulk Mode");
+
+    /*
     info!(
         concurrency = cli.concurrency,
         profile = ?domain_profile,
         "Starting IPv6 Audit Engine v0.3.0 for target: {target_display}"
+    );
+    */
+
+    info!(
+        concurrency = cli.concurrency,
+        profile = ?domain_profile,
+        version = env!("CARGO_PKG_VERSION"),
+        "Starting IPv6 Audit Engine for target: {target_display}"
     );
 
     // 3. Collect, Extract & Deduplicate Targets via BTreeSet Before Allocating Sockets

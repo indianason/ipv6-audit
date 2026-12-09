@@ -1,6 +1,6 @@
 [package]
 name = "ipv6-audit"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2021"
 authors = ["Transvina"]
 description = "Enterprise IPv6 infrastructure audit and readiness analyzer for the 2026-2030 Vietnamese transition mandate"

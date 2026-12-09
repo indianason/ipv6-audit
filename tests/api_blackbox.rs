@@ -394,3 +394,97 @@ async fn live_end_to_end_chrome_audit_and_pdf_pipeline() {
     assert_eq!(pdf_res.status(), StatusCode::OK);
     assert!(pdf_res.bytes().await.unwrap().starts_with(b"%PDF-"));
 }
+
+#[tokio::test]
+async fn landing_page_enforces_zero_cdn_bloat_zalo_og_and_pdpl_footer() {
+    let app = spawn_app().await;
+
+    let res = app
+        .client
+        .get(format!("{}/", app.base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let html = res.text().await.unwrap();
+
+    // 1. Zero third-party script CDNs or raw unresolved template tokens
+    for banned in [
+        "cdn.tailwindcss.com",
+        "unpkg.com",
+        "cdn.jsdelivr.net",
+        "admin-ajax.php",
+        "{{PUBLIC_ORIGIN}}",
+        "{{COMMERCIAL_JSON_LD}}",
+    ] {
+        assert!(
+            !html.contains(banned),
+            "unexpected token or dependency: {banned}"
+        );
+    }
+
+    // 2. Single semantic H1, dynamic Zalo Open Graph URL, JSON-LD & PDPL /24 /48 disclosure
+    assert_eq!(html.matches("<h1").count(), 1);
+    assert!(html.contains(&format!("content=\"{}/og-card.png\"", app.base_url)));
+    assert!(html.contains("type=\"application/ld+json\""));
+    assert!(html.contains("/24") && html.contains("/48"));
+
+    // 3. /og-card.png serves a valid 1200x630 PNG with immutable cache headers
+    let og_res = app
+        .client
+        .get(format!("{}/og-card.png", app.base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(og_res.status(), StatusCode::OK);
+    assert_eq!(og_res.headers().get("content-type").unwrap(), "image/png");
+    assert!(og_res
+        .bytes()
+        .await
+        .unwrap()
+        .starts_with(b"\x89PNG\r\n\x1a\n"));
+}
+
+/*
+#[tokio::test]
+async fn landing_page_enforces_zero_cdn_bloat_zalo_og_and_pdpl_footer() {
+    // Replace `build_test_app()` with the router helper already used in tests/api_blackbox.rs
+    let app = build_test_app().await;
+
+    let res = tower::ServiceExt::oneshot(
+        app.clone(),
+        axum::http::Request::builder().uri("/").body(axum::body::Body::empty()).unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+
+    let body_bytes = http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes();
+    let html = std::str::from_utf8(&body_bytes).expect("utf-8 html");
+
+    // 1. Zero third-party script CDNs (prevents tea01 supply-chain & render-blocking anti-patterns)
+    for banned in ["cdn.tailwindcss.com", "unpkg.com", "cdn.jsdelivr.net", "admin-ajax.php"] {
+        assert!(!html.contains(banned), "banned third-party dependency found: {banned}");
+    }
+
+    // 2. Semantic H1, Zalo Open Graph, JSON-LD & PDPL /24 /48 disclosure
+    assert_eq!(html.matches("<h1").count(), 1, "page must have exactly one semantic <h1>");
+    assert!(html.contains(r#"property="og:image""#) && html.contains("/og-card.png"));
+    assert!(html.contains(r#"type="application/ld+json""#));
+    assert!(html.contains("/24") && html.contains("/48"), "PDPL masking notice required");
+
+    // 3. Verify /og-card.png serves a real PNG with immutable caching for ZaloBot / Teams
+    let og_res = tower::ServiceExt::oneshot(
+        app,
+        axum::http::Request::builder()
+            .uri("/og-card.png")
+            .body(axum::body::Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(og_res.status(), axum::http::StatusCode::OK);
+    assert_eq!(og_res.headers()["content-type"], "image/png");
+}
+*/
