@@ -21,8 +21,8 @@ use crate::domain::metrics::RollingWindowMetrics;
 
 use super::glue::verify_glue_records;
 use super::resolver::{
-    check_mx_ipv6, check_ns_ipv6, detect_vantage_dns64_prefix96, resilient_a_lookup,
-    resilient_aaaa_lookup,
+    check_mx_ipv6, check_ns_ipv6, detect_vantage_dns64_prefix96, is_publicly_auditable_ip,
+    resilient_a_lookup, resilient_aaaa_lookup,
 };
 use super::svcb::{header_advertises_h3_alt_svc, inspect_https_record_recursive};
 use super::types::{
@@ -36,6 +36,33 @@ const VANTAGE_EGRESS_NEG_TTL: Duration = Duration::from_secs(3);
 const ALT_SVC_HEAD_TIMEOUT: Duration = Duration::from_millis(950);
 const QUIC_TRAP_CONFIRM_TIMEOUT: Duration = Duration::from_millis(900); // New
 
+/// Zero-packet kernel routing-table probe toward VNNIC (`2001:dc8:1:2::25`) and Cloudflare (`2606:4700:4700::1111`).
+/// Never caches `false`, so `systemd` services starting ahead of Netplan IPv6 DAD self-heal immediately.
+#[must_use]
+pub fn has_outbound_gua_ipv6_route() -> bool {
+    let vnnic_v6 = SocketAddr::new(
+        IpAddr::V6(Ipv6Addr::new(0x2001, 0x0dc8, 1, 2, 0, 0, 0, 0x0025)),
+        443,
+    );
+    let cf_v6 = SocketAddr::new(
+        IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111)),
+        443,
+    );
+
+    [vnnic_v6, cf_v6].into_iter().any(|dst| {
+        std::net::UdpSocket::bind(SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0))
+            .and_then(|sock| {
+                sock.connect(dst)?;
+                sock.local_addr()
+            })
+            .is_ok_and(|local| match local.ip() {
+                IpAddr::V6(v6) => is_global_unicast_ipv6(v6),
+                IpAddr::V4(_) => false,
+            })
+    })
+}
+
+/*
 /// Checks whether THIS auditor machine currently has working outbound Global Unicast IPv6 routing.
 pub async fn has_vantage_ipv6_egress() -> bool {
     let cf_v6 = SocketAddr::new(
@@ -61,6 +88,22 @@ pub async fn has_vantage_ipv6_egress() -> bool {
     if !has_os_route {
         return false;
     }
+*/
+
+/// Checks whether THIS auditor machine currently has working outbound Global Unicast IPv6 routing.
+pub async fn has_vantage_ipv6_egress() -> bool {
+    if !has_outbound_gua_ipv6_route() {
+        return false;
+    }
+
+    let cf_v6 = SocketAddr::new(
+        IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111)),
+        443,
+    );
+    let gg_v6 = SocketAddr::new(
+        IpAddr::V6(Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888)),
+        443,
+    );
 
     static EGRESS_CACHE: OnceLock<RwLock<Option<(bool, Instant)>>> = OnceLock::new();
     let cache = EGRESS_CACHE.get_or_init(|| RwLock::new(None));
@@ -146,7 +189,17 @@ impl AuditTarget<Pending> {
         info!("Executing 360° Infrastructure DNS Introspection");
         let domain_str = self.domain.as_str();
 
+        // if let Ok(v6_lit) = domain_str.parse::<Ipv6Addr>() {
         if let Ok(v6_lit) = domain_str.parse::<Ipv6Addr>() {
+            if !is_publicly_auditable_ip(IpAddr::V6(v6_lit)) {
+                return Err(AuditTarget {
+                    domain: self.domain,
+                    state: DnsFailed {
+                        resolved_ipv4: None,
+                        https_rr: HttpsRrTelemetry::default(),
+                    },
+                });
+            }
             return Ok(AuditTarget {
                 domain: self.domain,
                 state: InfrastructureResolved {
@@ -201,9 +254,18 @@ impl AuditTarget<Pending> {
 
         let mut https_rr = https_out.telemetry;
 
+        /*
         let resolved_ipv4 = v4_res.map(|(ip, ms)| {
             https_rr.a_lookup_ms = Some(ms);
             ip
+        });
+        */
+
+        let resolved_ipv4 = v4_res.and_then(|(ip, ms)| {
+            is_publicly_auditable_ip(IpAddr::V4(ip)).then(|| {
+                https_rr.a_lookup_ms = Some(ms);
+                ip
+            })
         });
 
         let mut native_aaaa_ips: Vec<Ipv6Addr> = Vec::new();
@@ -214,7 +276,12 @@ impl AuditTarget<Pending> {
             for ip in raw_ips {
                 if is_synthesized_nat64_aaaa(ip, dns64_pref96) {
                     saw_nat64_aaaa = true;
+                /*
                 } else {
+                    native_aaaa_ips.push(ip);
+                }
+                */
+                } else if is_publicly_auditable_ip(IpAddr::V6(ip)) {
                     native_aaaa_ips.push(ip);
                 }
             }
@@ -228,7 +295,12 @@ impl AuditTarget<Pending> {
                 for ip in svc_ips {
                     if is_synthesized_nat64_aaaa(ip, dns64_pref96) {
                         saw_nat64_aaaa = true;
+                    /*
                     } else {
+                        svc_native.push(ip);
+                    }
+                    */
+                    } else if is_publicly_auditable_ip(IpAddr::V6(ip)) {
                         svc_native.push(ip);
                     }
                 }
@@ -251,7 +323,12 @@ impl AuditTarget<Pending> {
                     for ip in v6_ips {
                         if is_synthesized_nat64_aaaa(ip, dns64_pref96) {
                             saw_nat64_aaaa = true;
+                        /*
                         } else {
+                            native_aaaa_ips.push(ip);
+                        }
+                        */
+                        } else if is_publicly_auditable_ip(IpAddr::V6(ip)) {
                             native_aaaa_ips.push(ip);
                         }
                     }
@@ -797,6 +874,7 @@ pub async fn execute_tls_tcp_handshake(
     Ok(())
 }
 
+/*
 async fn check_http_alt_svc_h3(client: &Client, tcp_url: &str) -> bool {
     let Ok(Ok(res)) = tokio::time::timeout(ALT_SVC_HEAD_TIMEOUT, client.head(tcp_url).send()).await
     else {
@@ -809,6 +887,7 @@ async fn check_http_alt_svc_h3(client: &Client, tcp_url: &str) -> bool {
         .filter_map(|v| v.to_str().ok())
         .any(header_advertises_h3_alt_svc)
 }
+*/
 
 /// Direct-IP TLS 1.3 HTTP/1.1 `HEAD /` `Alt-Svc` inspector used when `backup_ip` rescued a dead
 /// `primary_ip`, avoiding OS `getaddrinfo` re-dialing the blackholed primary `AAAA`.
@@ -1039,8 +1118,24 @@ async fn sample_ipv6_micro_burst(
             samples[0] = Some(first_quic_ms);
             1
         };
+        /*
         for slot in &mut samples[start_idx..] {
             tokio::time::sleep(Duration::from_millis(40)).await;
+            let t0 = Instant::now();
+            if tokio::time::timeout(
+                probe_timeout,
+                crate::quic_audit::execute_quic_audit(ep, quic_addr, domain),
+            )
+            .await
+            .is_ok_and(|r| r.is_ok())
+            {
+                *slot = Some(t0.elapsed().as_millis() as u64);
+            }
+        }
+        */
+        for slot in &mut samples[start_idx..] {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _permit = crate::quic_audit::acquire_quic_handshake_permit().await;
             let t0 = Instant::now();
             if tokio::time::timeout(
                 probe_timeout,
@@ -1087,10 +1182,10 @@ impl AuditTarget<InfrastructureResolved> {
             .await
     }
 
-    #[instrument(skip(self, client, quic_endpoint), fields(domain = %self.domain.as_str(), profile = ?profile))]
+    #[instrument(skip(self, _client, quic_endpoint), fields(domain = %self.domain.as_str(), profile = ?profile))]
     pub async fn verify_layer7_with_profile(
         self,
-        client: &Client,
+        _client: &Client,
         quic_endpoint: Option<&Endpoint>,
         profile: BrowserProfile,
         fallback_delay: Duration,
@@ -1120,7 +1215,7 @@ impl AuditTarget<InfrastructureResolved> {
         if let Some(target_ip) = self.state.web_ipv6_ready {
             let backup_ip = self.state.web_ipv6_backup;
             let mut effective_target_ip = target_ip;
-            let mut primary_aaaa_stalled = false;
+            // let mut primary_aaaa_stalled = false;
             let mut need_parallel_alt_svc_probe = false;
 
             let has_egress = has_vantage_ipv6_egress().await;
@@ -1152,42 +1247,46 @@ impl AuditTarget<InfrastructureResolved> {
                     service_port,
                     "DNS HTTPS advertises h3; running staggered HEv3 race"
                 );
-                let outcome = race_hev3_legs(
-                    crate::quic_audit::execute_quic_audit(
-                        endpoint,
-                        quic_service_addr,
-                        &self.domain,
-                    ),
-                    || async {
-                        match probe_tls_tcp_with_backup_aaaa(
-                            target_ip,
-                            backup_ip,
-                            443,
-                            fallback_delay,
+                let outcome = {
+                    let _quic_permit = crate::quic_audit::acquire_quic_handshake_permit().await;
+                    race_hev3_legs(
+                        crate::quic_audit::execute_quic_audit(
+                            endpoint,
+                            quic_service_addr,
                             &self.domain,
-                        )
-                        .await
-                        {
-                            TcpAaaaRaceOutcome::PrimaryConnected { .. } => Ok(()),
-                            TcpAaaaRaceOutcome::BackupConnected { .. } => {
-                                rescued_by_backup.store(true, Ordering::Relaxed);
-                                Ok(())
+                        ),
+                        || async {
+                            match probe_tls_tcp_with_backup_aaaa(
+                                target_ip,
+                                backup_ip,
+                                443,
+                                fallback_delay,
+                                &self.domain,
+                            )
+                            .await
+                            {
+                                TcpAaaaRaceOutcome::PrimaryConnected { .. } => Ok(()),
+                                TcpAaaaRaceOutcome::BackupConnected { .. } => {
+                                    rescued_by_backup.store(true, Ordering::Relaxed);
+                                    Ok(())
+                                }
+                                TcpAaaaRaceOutcome::Rejected { error, .. } => Err(error),
+                                TcpAaaaRaceOutcome::BlackholeTimeout { timeout_ms } => {
+                                    Err(AuditError::QuicConnectionFailed(format!(
+                                        "IPv6 TCP rescue timed out after {timeout_ms}ms"
+                                    )))
+                                }
                             }
-                            TcpAaaaRaceOutcome::Rejected { error, .. } => Err(error),
-                            TcpAaaaRaceOutcome::BlackholeTimeout { timeout_ms } => {
-                                Err(AuditError::QuicConnectionFailed(format!(
-                                    "IPv6 TCP rescue timed out after {timeout_ms}ms"
-                                )))
-                            }
-                        }
-                    },
-                    // fallback_delay,
-                    // Pass quic_tcp_delay (instead of fallback_delay) as the 3rd argument to race_hev3_legs(...)
-                    // so Firefox Dual-Stack launches TCP at 150 ms while keeping 50 ms as its stagger_ms
-                    quic_tcp_delay,
-                    Duration::from_millis(5000),
-                )
-                .await;
+                        },
+                        // fallback_delay,
+
+                        // Pass quic_tcp_delay (instead of fallback_delay) as the 3rd argument to race_hev3_legs(...)
+                        // so Firefox Dual-Stack launches TCP at 150 ms while keeping 50 ms as its stagger_ms
+                        quic_tcp_delay,
+                        Duration::from_millis(5000),
+                    )
+                    .await
+                };
 
                 if rescued_by_backup.load(Ordering::Relaxed) {
                     if let Some(ip2) = backup_ip {
@@ -1250,6 +1349,7 @@ impl AuditTarget<InfrastructureResolved> {
                             "WARN: DNS HTTPS advertises h3, but UDP/443 actively rejected QUIC (TCP rescued in {elapsed_ms}ms)."
                         );
                     }
+                    /*
                     Hev3Outcome::TcpAfterQuicTrap {
                         elapsed_ms,
                         wasted_stall_ms,
@@ -1269,6 +1369,29 @@ impl AuditTarget<InfrastructureResolved> {
                         .ok()
                         .and_then(Result::ok)
                         .map(|_| (q_start.elapsed().as_millis() as u64).max(1));
+                    */
+                    Hev3Outcome::TcpAfterQuicTrap {
+                        elapsed_ms,
+                        wasted_stall_ms,
+                    } => {
+                        tokio::time::sleep(Duration::from_millis(65)).await;
+                        let _confirm_permit =
+                            crate::quic_audit::acquire_quic_handshake_permit().await;
+                        let confirm_addr =
+                            SocketAddr::new(IpAddr::V6(effective_target_ip), service_port);
+                        let q_start = Instant::now();
+                        let confirmed_quic_ms = tokio::time::timeout(
+                            QUIC_TRAP_CONFIRM_TIMEOUT,
+                            crate::quic_audit::execute_fresh_socket_quic_audit(
+                                confirm_addr,
+                                &self.domain,
+                            ),
+                        )
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .map(|_| (q_start.elapsed().as_millis() as u64).max(1));
+                        drop(_confirm_permit);
 
                         match reconcile_trap_with_confirmative_quic(
                             elapsed_ms,
@@ -1435,7 +1558,7 @@ impl AuditTarget<InfrastructureResolved> {
                             "✅ Backup IPv6 AAAA rescued TCP+TLS 1.3 handshake after primary VIP stalled/failed"
                         );
                         effective_target_ip = ip2;
-                        primary_aaaa_stalled = true;
+                        // primary_aaaa_stalled = true;
                         web_ipv6_reachable = true;
                         need_parallel_alt_svc_probe = !https_rr.advertises_h3;
                         probe_rtt_ms = Some(elapsed_ms);
@@ -1474,11 +1597,14 @@ impl AuditTarget<InfrastructureResolved> {
             }
 
             resolved_ipv6_out = Some(effective_target_ip);
+
+            /*
             let tcp_url = if self.domain.is_ip_literal() {
                 format!("https://[{effective_target_ip}]/")
             } else {
                 format!("https://{}/", self.domain.as_str())
             };
+            */
 
             // Run Alt-Svc header inspection, BGP/Geo route locality, and Gate-4 5-probe micro-burst
             // concurrently so slow overseas `HEAD /` TTFBs add zero sequential wall-clock wait.
@@ -1487,6 +1613,11 @@ impl AuditTarget<InfrastructureResolved> {
                     return AltSvcProbeResult::NotCheckedOrAbsent;
                 }
                 let effective_addr = SocketAddr::new(IpAddr::V6(effective_target_ip), 443);
+                if !check_http11_alt_svc_on_addr(effective_addr, &self.domain).await {
+                    return AltSvcProbeResult::NotCheckedOrAbsent;
+                }
+
+                /*
                 let advertised = if primary_aaaa_stalled {
                     check_http11_alt_svc_on_addr(effective_addr, &self.domain).await
                 } else {
@@ -1495,6 +1626,8 @@ impl AuditTarget<InfrastructureResolved> {
                 if !advertised {
                     return AltSvcProbeResult::NotCheckedOrAbsent;
                 }
+                */
+
                 if let (Some(endpoint), false) = (quic_endpoint, self.domain.is_ip_literal()) {
                     let q_start = Instant::now();
                     let quic_ok = tokio::time::timeout(
@@ -1521,12 +1654,23 @@ impl AuditTarget<InfrastructureResolved> {
                 }
             };
 
+            /*
             let locality_fut = crate::domain::locality::inspect_target_route_locality(
                 None,
                 &self.domain,
                 self.state.resolved_ipv4,
                 Some(effective_target_ip),
                 has_egress,
+                probe_rtt_ms,
+            );
+            */
+
+            let locality_fut = crate::domain::locality::inspect_target_route_locality(
+                None,
+                &self.domain,
+                self.state.resolved_ipv4,
+                Some(effective_target_ip),
+                has_egress && web_ipv6_reachable,
                 probe_rtt_ms,
             );
 

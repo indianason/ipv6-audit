@@ -405,7 +405,7 @@ async fn lookup_live_ip_metadata(resolver: &TokioResolver, ip: IpAddr) -> IpNetM
 
     let ptr_fut = async {
         match tokio::time::timeout(
-            Duration::from_millis(1200),
+            Duration::from_millis(400), // Decrease from 1,200 to 400.
             resilient_dns_lookup(resolver, &arpa_name, RecordType::PTR),
         )
         .await
@@ -626,6 +626,7 @@ fn is_forced_single_stack_host(headers: &HeaderMap) -> bool {
         })
 }
 
+/*
 fn extract_forwarded_or_peer_ip(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> Option<IpAddr> {
     // Trust X-Forwarded-For / X-Real-IP ONLY when peer socket is local Caddy (loopback) or oneshot test (None)
     let trust_proxy_headers = match connect_ip {
@@ -647,6 +648,45 @@ fn extract_forwarded_or_peer_ip(headers: &HeaderMap, connect_ip: Option<IpAddr>)
                 .and_then(|v| v.to_str().ok())
                 .map(str::trim)
         })
+        .and_then(|raw| {
+            raw.parse::<IpAddr>()
+                .or_else(|_| raw.parse::<SocketAddr>().map(|sa| sa.ip()))
+                .ok()
+        })
+        .or(connect_ip)
+}
+*/
+
+fn extract_loopback_proxy_ip_raw(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> Option<&str> {
+    let trust_proxy_headers = connect_ip.is_none_or(|ip| ip.is_loopback());
+    if !trust_proxy_headers {
+        return None;
+    }
+
+    headers
+        .get("x-real-client-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-real-ip")
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| {
+            headers
+                .get("x-forwarded-for")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.split(',').next())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+}
+
+fn extract_forwarded_or_peer_ip(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> Option<IpAddr> {
+    extract_loopback_proxy_ip_raw(headers, connect_ip)
         .and_then(|raw| {
             raw.parse::<IpAddr>()
                 .or_else(|_| raw.parse::<SocketAddr>().map(|sa| sa.ip()))
@@ -859,6 +899,7 @@ pub async fn whoami_handler(
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ci| ci.0.ip());
 
+    /*
     let trust_proxy_headers = connect_ip.is_none_or(|ip| ip.is_loopback());
     let forwarded_raw = if trust_proxy_headers {
         headers
@@ -894,6 +935,40 @@ pub async fn whoami_handler(
     } else {
         true
     };
+
+    let mut ipv4_egress: Option<String> = None;
+    let mut ipv6_egress: Option<String> = None;
+
+    let effective_ip = match parsed_ip {
+        Ok(ip) if ip.is_loopback() && want_wan => {
+            let (v4, v6) = discover_local_wan_egress(&state.resolver, vantage_ipv6_ready).await;
+            ipv4_egress = v4.map(|a| a.to_string());
+            ipv6_egress = v6.map(|a| a.to_string());
+            Ok(v6.or(v4).unwrap_or(ip))
+        }
+        Ok(ip) => Ok(ip),
+        Err(()) => Err(()),
+    };
+    */
+
+    let forwarded_raw = extract_loopback_proxy_ip_raw(headers, connect_ip);
+    let is_unproxied_local_dev = forwarded_raw.is_none();
+
+    let parsed_ip: Result<IpAddr, ()> = match forwarded_raw {
+        Some(raw) => raw
+            .parse::<IpAddr>()
+            .or_else(|_| raw.parse::<SocketAddr>().map(|sa| sa.ip()))
+            .map_err(|_| ()),
+        None => Ok(connect_ip.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))),
+    };
+
+    let want_wan = is_unproxied_local_dev
+        && query
+            .wan
+            .as_deref()
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+
+    let vantage_ipv6_ready = crate::domain::primitives::has_vantage_ipv6_egress().await;
 
     let mut ipv4_egress: Option<String> = None;
     let mut ipv6_egress: Option<String> = None;
@@ -1071,7 +1146,8 @@ pub async fn audit_domain_handler(
         profile,
     ))
     .await
-    .map_err(|e| ApiError::Internal(format!("audit engine failed for {domain}: {e}")))?;
+    // .map_err(|e| ApiError::Internal(format!("audit engine failed for {domain}: {e}")))?;
+    .map_err(|e| ApiError::from_audit_error(&domain, e))?;
 
     if !report.web_ipv6_ready
         && report.resolved_ipv4.is_none()

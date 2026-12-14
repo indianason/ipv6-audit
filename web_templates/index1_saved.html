@@ -1,0 +1,3893 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ipv6.transvina.vn · Đua kết nối IPv4 vs IPv6 &amp; Kiểm tra hạ tầng .vn</title>
+  <meta name="description" content="Theo dõi trình duyệt đua IPv4 vs IPv6 (RFC 8305 / HEv3) trực tiếp, kiểm tra hạ tầng tên miền .vn và xuất hồ sơ PDF Typst tại Viettel IDC.">
+  <link rel="alternate" hreflang="vi" href="https://ipv6.transvina.vn/">
+  <link rel="alternate" hreflang="en" href="https://ipv6.transvina.vn/?lang=en">
+  <!-- <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0e14' stroke='%2322d3ee' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='14' fill='%2322d3ee'%3Ev6%3C/text%3E%3C/svg%3E"> -->
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <style>
+    /* =========================================================================
+       Transvina IPv6-Audit (ipv6.transvina.vn) v0.3.0 — Bilingual Web Portal
+       Design system faithfully matched to happyeyeballs.net:
+       Dark #0a0e14, Cyan #22d3ee = IPv6, Orange #e8953a = IPv4, mono for values.
+       Zero external runtime dependencies — ready for Axum include_str! baking.
+       ========================================================================= */
+    :root {
+      --bg: #0a0e14;
+      --fg: #e6edf3;
+      --mut: #7d8590;
+      --mut2: #566072;
+      --bd: #ffffff1a;
+      --bd2: #ffffff0d;
+      --surface: #ffffff06;
+      --cy: #22d3ee;
+      --am: #e8953a;
+      --dns: #818cf8;
+      --tcp: #e8953a;
+      --tls: #34d399;
+      --ttfb: #f472b6;
+      --dl: #60a5fa;
+      --red: #f87171;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 15px/1.6 "Inter", "Roboto", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+    .cy { color: var(--cy); }
+    .am { color: var(--am); }
+    .gr { color: var(--tls); }
+    .rd { color: var(--red); }
+    .mut { color: var(--mut); }
+    .mut2 { color: var(--mut2); }
+    .mono { font-family: var(--mono); }
+    code { font-family: var(--mono); font-size: .85em; }
+    main { width: 100%; }
+
+    /* ── Header ─────────────────────────────────────────────────────────────── */
+    .site-header-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      border-bottom: 1px solid var(--bd);
+      background: #0a0e14e8;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .site-header, .hero-inner, .sect, .foot-row, .foot-note {
+      max-width: 768px;
+      margin-inline: auto;
+    }
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 56px;
+      padding: 0 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .brand-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      font: 700 12px/1 var(--mono);
+      background: #22d3ee18;
+      border: 1px solid #22d3ee35;
+      color: var(--cy);
+    }
+    .brand-name { font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
+    .site-nav {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      font: 12px/1 var(--mono);
+      color: var(--mut);
+    }
+    .site-nav a:hover { color: var(--fg); }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Segmented [VI | EN] & [Safari | Chrome | Firefox] Toggles */
+    .lang-toggle {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 999px;
+      background: #ffffff08;
+      border: 1px solid var(--bd);
+      font: 600 11px/1 var(--mono);
+    }
+    .lang-btn {
+      padding: 4px 8px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--mut);
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .lang-btn:hover { color: var(--fg); }
+    .lang-btn.active {
+      background: #22d3ee22;
+      color: var(--cy);
+      box-shadow: inset 0 0 0 1px #22d3ee45;
+    }
+    .ver-tag {
+      font: 12px/1 var(--mono);
+      color: var(--mut2);
+    }
+    @media (max-width: 680px) { .site-nav { display: none; } }
+
+    /* ── Hero ───────────────────────────────────────────────────────────────── */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 60px 20px 76px;
+      background: radial-gradient(ellipse 70% 50% at 50% -10%, #22d3ee0f 0%, transparent 70%);
+    }
+    .grid-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(#ffffff04 1px, transparent 1px),
+        linear-gradient(90deg, #ffffff04 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .hero-inner { position: relative; }
+    .hero-head { text-align: center; margin-bottom: 44px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font: 11px/1.2 var(--mono);
+      margin-bottom: 20px;
+      background: #22d3ee10;
+      border: 1px solid #22d3ee25;
+      color: #22d3eecc;
+    }
+    .pill .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--cy);
+      flex-shrink: 0;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+    h1 {
+      font-size: clamp(30px, 5.6vw, 50px);
+      font-weight: 700;
+      letter-spacing: -.025em;
+      margin: 0 0 16px;
+      line-height: 1.1;
+    }
+    .lede {
+      color: var(--mut);
+      font-size: 16px;
+      max-width: 37rem;
+      margin: 0 auto;
+      line-height: 1.65;
+    }
+    .lede a {
+      color: var(--fg);
+      text-decoration: underline dotted;
+      text-underline-offset: 3px;
+    }
+    .lede a:hover { color: var(--cy); }
+
+    /* ── Sections & Dividers ────────────────────────────────────────────────── */
+    .divider { max-width: 768px; margin-inline: auto; border-top: 1px solid var(--bd); }
+    .sect { padding: 60px 20px; }
+    .sect-head { margin-bottom: 24px; }
+    .kicker, .race-kicker .k1 {
+      font: 10px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .18em;
+      color: var(--mut);
+    }
+    .sect-head h2, .race-head h2 {
+      font-size: clamp(22px, 4vw, 29px);
+      font-weight: 700;
+      letter-spacing: -.02em;
+      margin: 6px 0 0;
+    }
+
+    /* ── Controls ───────────────────────────────────────────────────────────── */
+    button, select, input { font: inherit; }
+    button { cursor: pointer; }
+    .btn-cy {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 15px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      background: #22d3ee18;
+      border: 1px solid #22d3ee40;
+      color: var(--cy);
+      transition: background .15s, border-color .15s, transform .1s;
+      white-space: nowrap;
+    }
+    .btn-cy:hover { background: #22d3ee28; border-color: #22d3ee70; }
+    .btn-cy:active { transform: translateY(1px); }
+    .btn-cy:disabled { opacity: .5; cursor: default; transform: none; }
+    .btn-cy.on { background: #22d3ee28; border-color: var(--cy); }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      font: 600 12.5px/1 var(--mono);
+      background: var(--surface);
+      border: 1px solid var(--bd);
+      color: var(--fg);
+      transition: background .15s, border-color .15s;
+      white-space: nowrap;
+    }
+    .btn-ghost:hover { background: #ffffff10; border-color: #ffffff30; }
+    .btn-ghost:disabled { opacity: .45; cursor: default; }
+
+    .select-dark {
+      appearance: none;
+      -webkit-appearance: none;
+      padding: 8px 30px 8px 12px;
+      border-radius: 8px;
+      font: 500 12.5px/1.2 var(--mono);
+      background: #0d121a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237d8590' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") no-repeat right 10px center;
+      border: 1px solid var(--bd);
+      color: var(--fg);
+      cursor: pointer;
+      transition: border-color .15s;
+      max-width: 100%;
+    }
+    .select-dark:hover, .select-dark:focus { border-color: #22d3ee60; outline: none; }
+
+    /* ── Section 1: Happy Eyeballs Race ─────────────────────────────────────── */
+    .race { max-width: 768px; margin-inline: auto; }
+    .race-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .race-kicker { display: flex; align-items: center; gap: 8px; }
+    .race-kicker .k2 { font: 10px/1 var(--mono); color: #22d3eeb3; }
+    .race-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .conn-badge {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+      font: 12px/1.4 var(--mono);
+    }
+    .fam-tag { padding: 2px 8px; border-radius: 4px; font-weight: 600; }
+    .fam-tag.v6 { background: #22d3ee18; color: var(--cy); border: 1px solid #22d3ee40; }
+    .fam-tag.v4 { background: #e8953a18; color: var(--am); border: 1px solid #e8953a40; }
+
+    .race-box {
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      background: var(--surface);
+    }
+    .lane { display: flex; align-items: center; gap: 14px; }
+    .lane-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 56px;
+      flex-shrink: 0;
+    }
+    .fam-chip {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font: 700 13px/1 var(--mono);
+    }
+    .lane-ipv4 .fam-chip { background: #e8953a33; border: 1px solid var(--am); color: var(--am); }
+    .lane-ipv6 .fam-chip { background: #22d3ee33; border: 1px solid var(--cy); color: var(--cy); }
+    .lane.dim .fam-chip { border-color: #ffffff18; color: #6b7280; background: #ffffff08; }
+    .lane-ms { font: 10.5px/1 var(--mono); color: var(--mut); white-space: nowrap; }
+
+    .track {
+      position: relative;
+      flex: 1;
+      height: 34px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #ffffff08;
+      border: 1px solid #ffffff0d;
+    }
+    .bar {
+      height: 100%;
+      width: 0;
+      display: flex;
+      border-radius: 8px;
+      overflow: hidden;
+      transition: width .55s cubic-bezier(.22, 1, .36, 1);
+    }
+    .seg {
+      height: 100%;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      position: relative;
+      transform-origin: left center;
+      transition: width .3s cubic-bezier(.22, 1, .36, 1);
+    }
+    .seg .seg-lbl {
+      font: 600 10px/1 var(--mono);
+      color: #000000cc;
+      opacity: 0;
+      transition: opacity .15s;
+      white-space: nowrap;
+      padding: 0 4px;
+    }
+    .track:hover .seg .seg-lbl,
+    .track:focus-within .seg .seg-lbl { opacity: 1; }
+    .seg.dns { background: var(--dns); }
+    .seg.tcp { background: var(--tcp); }
+    .seg.tls { background: var(--tls); }
+    .seg.ttfb { background: var(--ttfb); }
+    .seg.dl { background: var(--dl); }
+    .seg.trap {
+      background: repeating-linear-gradient(
+        -45deg,
+        #f87171,
+        #f87171 6px,
+        #dc2626 6px,
+        #dc2626 12px
+      );
+    }
+
+    .unreach {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      font: 12px/1 var(--mono);
+    }
+    .unreach[hidden] { display: none; }
+    .unreach .x { color: var(--mut); }
+    .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: #ffffff0d; pointer-events: none; }
+    .lane-status {
+      width: 44px;
+      flex-shrink: 0;
+      text-align: center;
+      font: 700 14px/1 var(--mono);
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--bd);
+      font: 12px/1.3 var(--mono);
+      color: var(--mut);
+    }
+    .lg { display: inline-flex; align-items: center; gap: 6px; }
+    .sw { width: 10px; height: 10px; border-radius: 3px; }
+    .sw.dns { background: var(--dns); }
+    .sw.tcp { background: var(--tcp); }
+    .sw.tls { background: var(--tls); }
+    .sw.ttfb { background: var(--ttfb); }
+    .sw.dl { background: var(--dl); }
+    .sw.trap { background: var(--red); }
+    .lg-hint { opacity: .65; }
+
+    .verdict {
+      margin-top: 16px;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 13px 16px;
+      font-size: 14px;
+      color: var(--mut);
+      line-height: 1.65;
+      background: var(--surface);
+    }
+    .verdict b { color: var(--fg); }
+    .verdict .win { font-weight: 600; }
+    .verdict.warn { border-color: #e8953a45; background: #e8953a0c; }
+    .verdict.fail { border-color: #f8717138; background: #f871710d; }
+
+    .whatis { margin-top: 16px; font-size: 13px; color: var(--mut); }
+    .whatis summary { cursor: pointer; list-style: none; user-select: none; }
+    .whatis summary::-webkit-details-marker { display: none; }
+    .whatis summary::before {
+      content: "▶";
+      display: inline-block;
+      margin-right: 8px;
+      transition: transform .2s;
+      font-size: 10px;
+    }
+    .whatis[open] summary::before { transform: rotate(90deg); }
+    .whatis p {
+      margin: 10px 0 0;
+      padding-left: 16px;
+      border-left: 1px solid var(--bd);
+      max-width: 40rem;
+      line-height: 1.65;
+    }
+    .whatis b { color: var(--fg); }
+
+    /* ── Section 2: .vn Enterprise Domain Auditor ───────────────────────────── */
+    .audit-card {
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 20px;
+      background: var(--surface);
+    }
+    .audit-form {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .audit-input-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 220px;
+    }
+    .audit-input {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #0d1117;
+      border: 1px solid var(--bd);
+      color: var(--fg);
+      font: 14px/1.2 var(--mono);
+      transition: border-color .15s;
+    }
+    .audit-input::placeholder { color: var(--mut2); }
+    .audit-input:focus { outline: none; border-color: var(--cy); }
+
+    .audit-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--bd2);
+    }
+    .audit-options-right {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .profile-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .preset-pills {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .preset-label {
+      font: 10px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      color: var(--mut2);
+      margin-right: 4px;
+    }
+    .preset-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font: 11.5px/1 var(--mono);
+      background: #ffffff06;
+      border: 1px solid var(--bd);
+      color: var(--mut);
+      transition: all .15s;
+    }
+    .preset-pill:hover, .preset-pill.active {
+      color: var(--cy);
+      border-color: #22d3ee55;
+      background: #22d3ee12;
+    }
+
+    .strict-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font: 12px/1.2 var(--mono);
+      color: var(--mut);
+      cursor: pointer;
+      user-select: none;
+    }
+    .strict-toggle input[type="checkbox"] {
+      accent-color: var(--cy);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .audit-loading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 28px 16px;
+      font: 13px/1.4 var(--mono);
+      color: var(--cy);
+    }
+    .audit-loading[hidden] { display: none; }
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid #22d3ee30;
+      border-top-color: var(--cy);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .audit-result { margin-top: 18px; }
+    .audit-result[hidden] { display: none; }
+
+    /* Severity-colored diagnosis banner */
+    .diag-banner {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding: 15px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--bd);
+      background: #0d1117;
+    }
+    .diag-banner.ok { border-color: #34d39945; background: #34d3990c; }
+    .diag-banner.warn { border-color: #e8953a45; background: #e8953a0c; }
+    .diag-banner.crit { border-color: #f8717145; background: #f871710c; }
+
+    .diag-left { flex: 1; min-width: 220px; }
+    .audit-domain-title {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .audit-domain-name {
+      font: 700 15px/1 var(--mono);
+      color: var(--fg);
+    }
+    .diag-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--mut);
+      line-height: 1.55;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font: 600 11.5px/1.2 var(--mono);
+    }
+    .status-badge.ok { background: #34d39918; color: var(--tls); border: 1px solid #34d39945; }
+    .status-badge.warn { background: #e8953a18; color: var(--am); border: 1px solid #e8953a45; }
+    .status-badge.crit { background: #f8717118; color: var(--red); border: 1px solid #f8717145; }
+
+    .waterfall-wrap {
+      margin-top: 14px;
+      padding: 16px;
+      border-radius: 8px;
+      border: 1px solid var(--bd);
+      background: #0d1117;
+    }
+    .waterfall-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .waterfall-title {
+      font: 10.5px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      color: var(--mut);
+    }
+    .waterfall-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* ── Connection Grid (Audit Telemetry & Your Connection) ────────────────── */
+    .conn-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 720px) { .conn-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 480px) { .conn-grid { grid-template-columns: 1fr; } }
+    .cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 15px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--bd);
+      background: var(--surface);
+      min-width: 0;
+    }
+    .cell.wide { grid-column: span 2; }
+    @media (max-width: 480px) { .cell.wide { grid-column: span 1; } }
+    .cell.full { grid-column: 1 / -1; }
+    .cell.full .cell-v {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    .cell.v4 { background: #e8953a08; border-color: #e8953a25; }
+    .cell.v6 { background: #22d3ee08; border-color: #22d3ee25; }
+    .cell.accent .cell-v .mono { color: var(--cy); }
+    .cell-k {
+      font: 10px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .15em;
+      color: var(--mut);
+    }
+    .cell.v4 .cell-k { color: #e8953a99; }
+    .cell.v6 .cell-k { color: #22d3ee99; }
+    .cell-v {
+      font-size: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cell-v .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      margin-right: 6px;
+      margin-top: 2px;
+      border-radius: 4px;
+      font: 11px/1.4 var(--mono);
+      background: #22d3ee12;
+      color: var(--cy);
+      border: 1px solid #22d3ee25;
+    }
+    .conn-note {
+      margin-top: 14px;
+      font: 12px/1.65 var(--mono);
+      color: var(--mut);
+    }
+    .conn-note b { color: var(--fg); }
+
+    /* Full-width Gate 5 Route Locality cell */
+    .route-cell-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .route-cell-sub { font-size: 10.5px; }
+    .route-cell-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 3px;
+    }
+    .route-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      font: 600 11.5px/1.35 var(--mono);
+      white-space: nowrap;
+    }
+    .route-pill.ok {
+      color: var(--tls);
+      background: #34d39918;
+      border: 1px solid #34d39945;
+    }
+    .route-pill.warn {
+      color: var(--am);
+      background: #e8953a18;
+      border: 1px solid #e8953a45;
+    }
+    .route-pill.mut {
+      color: var(--mut);
+      background: #ffffff08;
+      border: 1px solid var(--bd);
+    }
+    .route-legs {
+      font-size: 11.5px;
+      color: var(--fg);
+      opacity: 0.88;
+    }
+
+    /* ── Gate 4 Server-Side Micro-Burst Strip (Matched to Design Tokens) ────── */
+    .burst-panel {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--bd);
+      background: #0d1117;
+    }
+    .burst-panel[hidden] { display: none; }
+    .burst-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      font: 10.5px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .15em;
+      color: var(--mut);
+    }
+    .burst-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font: 600 10.5px/1.2 var(--mono);
+      letter-spacing: .04em;
+      text-transform: none;
+    }
+    .burst-pill.ok { background: #34d39918; color: var(--tls); border: 1px solid #34d39945; }
+    .burst-pill.warn { background: #e8953a18; color: var(--am); border: 1px solid #e8953a45; }
+    .burst-pill.crit { background: #f8717118; color: var(--red); border: 1px solid #f8717145; }
+    .burst-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 720px) { .burst-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 480px) { .burst-grid { grid-template-columns: 1fr; } }
+    .burst-stat {
+      padding: 11px 12px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--bd2);
+      min-width: 0;
+    }
+    .burst-stat-label {
+      font: 10px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      color: var(--mut);
+      margin-bottom: 5px;
+    }
+    .burst-stat-val {
+      font: 700 14.5px/1.2 var(--mono);
+      color: var(--fg);
+    }
+    .burst-stat-val.ok { color: var(--tls); }
+    .burst-stat-val.warn { color: var(--am); }
+    .burst-stat-val.crit { color: var(--red); }
+    .burst-stat-sub {
+      font: 10.5px/1.35 var(--mono);
+      color: var(--mut2);
+      margin-top: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .burst-empty {
+      font: 12px/1.5 var(--mono);
+      color: var(--mut);
+    }
+
+    /* ── Section 4: Connection Quality (Live RTT / Jitter / Loss) ───────────── */
+    .q-sect-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .q-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 560px) { .q-grid { grid-template-columns: 1fr; } }
+    .q-lane {
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 16px;
+      background: var(--surface);
+      transition: opacity .2s;
+    }
+    .q-lane.q-ipv4 { background: #e8953a08; border-color: #e8953a25; }
+    .q-lane.q-ipv6 { background: #22d3ee08; border-color: #22d3ee25; }
+    .q-lane.dim { opacity: .52; }
+    .q-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .q-head .fam-chip { width: 30px; height: 30px; font-size: 11.5px; }
+    .q-head .fam-chip.v4 { background: #e8953a33; border: 1px solid var(--am); color: var(--am); }
+    .q-head .fam-chip.v6 { background: #22d3ee33; border: 1px solid var(--cy); color: var(--cy); }
+    .q-label { font: 600 14px/1 var(--mono); }
+    .q-state-lbl { font: 11px/1 var(--mono); color: var(--mut); margin-left: 4px; }
+    .q-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffffff20;
+      margin-left: auto;
+    }
+    .q-live.on {
+      background: var(--tls);
+      box-shadow: 0 0 6px #34d39980;
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    .q-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .q-stat { display: flex; flex-direction: column; gap: 3px; }
+    .q-k {
+      font: 9px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      color: var(--mut);
+    }
+    .q-v { font-size: 14.5px; font-weight: 600; }
+    .q-chart { margin-top: 12px; height: 40px; }
+    .q-spark-svg { width: 100%; height: 40px; display: block; overflow: visible; }
+    .q-spark {
+      fill: none;
+      stroke-width: 1.6;
+      vector-effect: non-scaling-stroke;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    .q-ipv4 .q-spark { stroke: var(--am); }
+    .q-ipv6 .q-spark { stroke: var(--cy); }
+
+    /* ── Section 6: Developer & CLI API ─────────────────────────────────────── */
+    .api-lede { color: var(--mut); font-size: 14px; margin: 8px 0 0; }
+    .api-lede code { color: #c9d1d9; font-size: 12px; }
+    .api-list { display: flex; flex-direction: column; gap: 8px; }
+    .api-row {
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #ffffff03;
+    }
+    .api-row[open] { border-color: #ffffff26; background: var(--surface); }
+    .api-row summary {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 16px;
+      cursor: pointer;
+      list-style: none;
+    }
+    .api-row summary::-webkit-details-marker { display: none; }
+    .api-method {
+      font: 700 10.5px/1 var(--mono);
+      padding: 3px 6px;
+      border-radius: 4px;
+      width: 44px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .api-method.get { background: #22d3ee18; color: var(--cy); border: 1px solid #22d3ee30; }
+    .api-method.post { background: #34d39918; color: var(--tls); border: 1px solid #34d39930; }
+    .api-path {
+      font: 600 13.5px/1 var(--mono);
+      color: var(--fg);
+      width: 245px;
+      flex-shrink: 0;
+    }
+    .api-desc {
+      color: var(--mut);
+      font-size: 13.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    @media (max-width: 600px) {
+      .api-row summary { flex-wrap: wrap; gap: 8px; }
+      .api-path { width: auto; }
+      .api-desc { width: 100%; white-space: normal; }
+    }
+    .api-body { padding: 0 16px 16px; border-top: 1px solid var(--bd); }
+    .api-curl-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 12px 0 6px;
+    }
+    .api-curl-head {
+      font: 10px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      color: var(--mut);
+    }
+    .copy-btn {
+      padding: 4px 9px;
+      border-radius: 5px;
+      font: 11px/1 var(--mono);
+      background: #ffffff08;
+      border: 1px solid var(--bd);
+      color: var(--mut);
+      transition: all .15s;
+    }
+    .copy-btn:hover { color: var(--fg); border-color: #ffffff30; }
+    .api-curl {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #0d1117;
+      color: #e2e8f0;
+      border: 1px solid #ffffff10;
+      font: 12px/1.55 var(--mono);
+      overflow-x: auto;
+    }
+    .api-curl .prompt { color: var(--cy); user-select: none; }
+
+    .subnote {
+      margin-top: 20px;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 14px;
+      color: var(--mut);
+      line-height: 1.65;
+      background: var(--surface);
+    }
+    .subnote b { color: var(--fg); }
+    .subnote-codes { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .subnote-codes code { padding: 6px 10px; border-radius: 6px; font-size: 12px; }
+    .subnote-codes code.am { background: #e8953a12; color: var(--am); border: 1px solid #e8953a25; }
+    .subnote-codes code.cy { background: #22d3ee12; color: var(--cy); border: 1px solid #22d3ee25; }
+
+    /* ── Footer ─────────────────────────────────────────────────────────────── */
+    .site-footer { border-top: 1px solid var(--bd); padding: 32px 20px 44px; }
+    .foot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .foot-served {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font: 12px/1.2 var(--mono);
+      color: var(--mut);
+    }
+    .foot-served b { color: var(--fg); }
+    .livedot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cy);
+      box-shadow: 0 0 6px #22d3ee80;
+      flex-shrink: 0;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    .foot-sub { margin: 6px 0 0 16px; font: 11px/1.4 var(--mono); color: var(--mut2); }
+    .foot-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font: 12px/1 var(--mono);
+      color: var(--mut);
+    }
+    .foot-links a:hover { color: var(--fg); }
+    .foot-links a.am:hover { color: var(--am); }
+    .foot-links a.cy:hover { color: var(--cy); }
+    .am6 { color: #e8953a75; }
+    .cy6 { color: #22d3ee75; }
+    .foot-note {
+      margin: 20px auto 0;
+      padding-top: 16px;
+      border-top: 1px solid var(--bd);
+      font: 11px/1.7 var(--mono);
+      color: var(--mut2);
+      max-width: 768px;
+    }
+    .foot-note code { color: var(--fg); }
+    .foot-note code.am { color: var(--am); }
+    .foot-note code.cy { color: var(--cy); }
+
+    /* ── Typst Executive PDF Dossier Modal ──────────────────────────────────── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(5, 8, 13, 0.82);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal-dialog {
+      width: 100%;
+      max-width: 620px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 12px;
+      border: 1px solid #ffffff26;
+      background: #0d121a;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, .65);
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--bd);
+    }
+    .modal-title { font: 600 13.5px/1.2 var(--mono); color: var(--fg); }
+    .modal-close {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      border: 1px solid var(--bd);
+      background: var(--surface);
+      color: var(--mut);
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+    }
+    .modal-close:hover { color: var(--fg); border-color: #ffffff35; }
+    .modal-body { padding: 20px; }
+    .pdf-endpoint-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #0a0e14;
+      border: 1px solid var(--bd);
+      font: 11.5px/1.3 var(--mono);
+      color: var(--cy);
+      overflow-x: auto;
+    }
+    /* Paper-styled Typst A4 dossier sheet inside dark modal */
+    .pdf-paper {
+      border-radius: 8px;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 24px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    }
+    .pdf-paper-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid #0f172a;
+      margin-bottom: 14px;
+    }
+    .pdf-kicker {
+      font: 700 10px/1 var(--mono);
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: #0e7490;
+    }
+    .pdf-h1 {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 4px 0 2px;
+      color: #0f172a;
+    }
+    .pdf-sub {
+      font: 11px/1.4 var(--mono);
+      color: #475569;
+    }
+    .pdf-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font: 700 11px/1.2 var(--mono);
+      white-space: nowrap;
+    }
+    .pdf-pill.ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .pdf-pill.warn { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+    .pdf-pill.crit { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .pdf-summary {
+      margin: 0 0 14px;
+      color: #334155;
+      line-height: 1.55;
+    }
+    .pdf-table {
+      width: 100%;
+      border-collapse: collapse;
+      font: 12px/1.5 var(--mono);
+    }
+    .pdf-table td {
+      padding: 7px 0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .pdf-table td:first-child { color: #475569; padding-right: 12px; }
+    .pdf-table td:last-child { text-align: right; font-weight: 600; color: #0f172a; }
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 20px;
+      border-top: 1px solid var(--bd);
+      background: #0a0e14;
+    }
+
+    @media print {
+      body > *:not(#pdf-modal) { display: none !important; }
+      #pdf-modal {
+        position: static;
+        background: #fff;
+        padding: 0;
+      }
+      .modal-dialog {
+        max-width: 100%;
+        max-height: none;
+        border: none;
+        box-shadow: none;
+        background: #fff;
+      }
+      .modal-header, .modal-footer, .pdf-endpoint-bar { display: none !important; }
+      .pdf-paper { box-shadow: none; padding: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ═════════════════════════════════════════════════════════════════════════
+       1. STICKY HEADER
+       ═════════════════════════════════════════════════════════════════════════ -->
+  <div class="site-header-wrap">
+    <header class="site-header">
+      <a class="brand" href="#race">
+        <span class="brand-badge">v6</span>
+        <span class="brand-name"><span class="cy">ipv6</span>.transvina<span class="mut">.vn</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Điều hướng chính">
+        <a href="#race" data-i18n="nav_race">Đua giao thức</a>
+        <a href="#audit" data-i18n="nav_audit">Kiểm tra .vn</a>
+        <a href="#quality" data-i18n="nav_quality">Chất lượng</a>
+        <a href="#connection" data-i18n="nav_connection">Kết nối</a>
+        <a href="#api">API</a>
+      </nav>
+      <div class="header-right">
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" class="lang-btn active" id="lang-vi" data-lang="vi" aria-pressed="true">VI</button>
+          <button type="button" class="lang-btn" id="lang-en" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+        <span class="ver-tag" title="Transvina ipv6-audit v0.3.0">v0.3.0</span>
+      </div>
+    </header>
+  </div>
+
+  <main>
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         2. HERO & HAPPY EYEBALLS v3 (HEv3) RACE
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section class="hero">
+      <div class="grid-bg" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <div class="hero-head">
+          <div class="pill">
+            <span class="dot" aria-hidden="true"></span>
+            <span data-i18n="hero_pill">Lộ trình IPv6 Việt Nam 2026–2030 · IPv4 · IPv6 · QUIC</span>
+          </div>
+          <h1 data-i18n-html="hero_h1">Theo dõi trình duyệt <span class="cy">đua</span><br>IPv4 vs IPv6</h1>
+          <p class="lede" data-i18n-html="hero_lede">
+            Công cụ kỹ thuật trực quan hóa thuật toán <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305 Happy Eyeballs</a> &amp; HTTP/3 QUIC trực tiếp tại <b>Viettel IDC</b> — kết hợp kiểm tra hạ tầng tên miền <code>.vn</code> và xuất hồ sơ PDF bằng Typst.
+          </p>
+        </div>
+
+        <section id="race" class="race" aria-label="Happy Eyeballs v3 race">
+          <div class="race-head">
+            <div>
+              <div class="race-kicker">
+                <span class="k1">RFC 8305 / HEv3</span>
+                <span class="k2">● LIVE</span>
+              </div>
+              <h2 data-i18n="race_title">Đua giao thức Happy Eyeballs</h2>
+            </div>
+            <div class="race-controls">
+              <label for="scenario-select" style="position:absolute;width:1px;height:1px;overflow:hidden;">Scenario</label>
+              <select id="scenario-select" class="select-dark" aria-label="Chọn chế độ đo thực tế hoặc kịch bản mô phỏng">
+                <option value="live_probe" data-i18n="sc_live">Đo trực tiếp (/api/ping · /api/wan-ping)</option>
+                <option value="viettel_dual" data-i18n="sc_viettel">Mô phỏng: Viettel Fiber (Dual-Stack HTTP/3)</option>
+                <option value="quic_trap" data-i18n="sc_quic_trap">Mô phỏng: Bẫy QUIC (QUIC Trap +250ms)</option>
+                <option value="ipv4_legacy" data-i18n="sc_ipv4_only">Mô phỏng: Hạ tầng cũ (IPv4-Only)</option>
+              </select>
+              <button id="run-again" class="btn-cy" type="button">
+                <span aria-hidden="true">↺</span> <span data-i18n="btn_run_again">Chạy lại</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="conn-badge" class="conn-badge">
+            <span class="mut" data-i18n="conn_badge_prefix">Trình duyệt kết nối qua</span>
+            <span id="conn-fam" class="fam-tag v4">…</span>
+            <span class="mut2" id="conn-badge-note" data-i18n="conn_badge_suffix">(thực tế từ /api/whoami)</span>
+          </div>
+
+          <div class="race-box">
+            <!-- IPv4 Lane -->
+            <div class="lane lane-ipv4" id="lane-ipv4">
+              <div class="lane-badge">
+                <div class="fam-chip">IP<span>v4</span></div>
+                <span class="lane-ms" id="ms-ipv4">…</span>
+              </div>
+              <div class="track" tabindex="0" aria-label="IPv4 timing breakdown">
+                <div class="bar" id="bar-ipv4"></div>
+                <div class="unreach" id="unreach-ipv4" hidden>
+                  <span class="x">–</span><span class="mut" data-i18n="no_response">không phản hồi</span>
+                </div>
+                <span class="tick" style="left:25%"></span>
+                <span class="tick" style="left:50%"></span>
+                <span class="tick" style="left:75%"></span>
+              </div>
+              <div class="lane-status" id="status-ipv4">IPv4</div>
+            </div>
+
+            <!-- IPv6 Lane -->
+            <div class="lane lane-ipv6" id="lane-ipv6">
+              <div class="lane-badge">
+                <div class="fam-chip">IP<span>v6</span></div>
+                <span class="lane-ms" id="ms-ipv6">…</span>
+              </div>
+              <div class="track" tabindex="0" aria-label="IPv6 timing breakdown">
+                <div class="bar" id="bar-ipv6"></div>
+                <div class="unreach" id="unreach-ipv6" hidden>
+                  <span class="x">–</span><span class="mut" data-i18n="no_v6_route">không có định tuyến IPv6</span>
+                </div>
+                <span class="tick" style="left:25%"></span>
+                <span class="tick" style="left:50%"></span>
+                <span class="tick" style="left:75%"></span>
+              </div>
+              <div class="lane-status" id="status-ipv6">IPv6</div>
+            </div>
+
+            <div class="legend">
+              <span class="lg"><span class="sw dns"></span>DNS</span>
+              <span class="lg"><span class="sw tcp"></span>TCP</span>
+              <span class="lg"><span class="sw tls"></span>TLS</span>
+              <span class="lg"><span class="sw ttfb"></span>TTFB</span>
+              <span class="lg"><span class="sw dl"></span>Download</span>
+              <span class="lg"><span class="sw trap"></span>QUIC Trap</span>
+              <span class="lg-hint" data-i18n="legend_hint">— phát lại theo thời gian thực; di chuột vào thanh để xem chi tiết ms</span>
+            </div>
+          </div>
+
+          <div id="verdict" class="verdict">Đang đua IPv4 vs IPv6…</div>
+
+          <details class="whatis">
+            <summary data-i18n="whatis_summary">Cơ chế này hoạt động ra sao?</summary>
+            <p data-i18n-html="whatis_body">
+              <b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói IPv6, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ip4.ipv6.transvina.vn</code> và <code class="cy">ip6.ipv6.transvina.vn</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.
+            </p>
+          </details>
+        </section>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         3. .VN ENTERPRISE DOMAIN AUDITOR
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="audit" class="sect" aria-label="Kiểm tra tên miền .vn">
+      <div class="sect-head">
+        <span class="kicker" data-i18n="audit_kicker">Công cụ doanh nghiệp</span>
+        <h2 data-i18n="audit_title">Kiểm tra hạ tầng tên miền .vn</h2>
+      </div>
+
+      <div class="audit-card">
+        <form id="audit-form" class="audit-form" autocomplete="off">
+          <div class="audit-input-wrap">
+            <label for="audit-domain-input" style="position:absolute;width:1px;height:1px;overflow:hidden;">Domain</label>
+            <input
+              id="audit-domain-input"
+              class="audit-input"
+              type="text"
+              value="viettel.vn"
+              data-i18n-placeholder="audit_placeholder"
+              placeholder="Nhập tên miền .vn (vd: viettel.vn)"
+              spellcheck="false"
+            >
+          </div>
+          <button id="audit-submit-btn" class="btn-cy" type="submit">
+            <span aria-hidden="true">⚡</span> <span data-i18n="btn_audit">Kiểm tra</span>
+          </button>
+        </form>
+
+        <div class="audit-meta-row">
+          <div class="preset-pills" role="group" aria-label="Tên miền mẫu">
+            <span class="preset-label" data-i18n="presets_label">Mẫu:</span>
+            <button type="button" class="preset-pill active" data-domain="viettel.vn">viettel.vn</button>
+            <button type="button" class="preset-pill" data-domain="vcb.com.vn">vcb.com.vn</button>
+            <button type="button" class="preset-pill" data-domain="dichvucong.gov.vn">dichvucong.gov.vn</button>
+            <button type="button" class="preset-pill" data-domain="google.com">google.com</button>
+          </div>
+
+          <div class="audit-options-right">
+            <div class="profile-wrap">
+              <span class="preset-label" data-i18n="profile_label">HEv3:</span>
+              <div class="lang-toggle" role="group" aria-label="Happy Eyeballs Browser Timer Profile">
+                <button type="button" class="lang-btn active" id="profile-safari" data-profile="safari" aria-pressed="true" title="iPhone / iPad / macOS Default (25ms DNS · 250ms HEv3)">Safari 250ms</button>
+                <button type="button" class="lang-btn" id="profile-chrome" data-profile="chrome" aria-pressed="false" title="Android / Desktop Chromium & Cốc Cốc (25ms DNS · 300ms HEv3)">Chrome 300ms</button>
+                <button type="button" class="lang-btn" id="profile-firefox" data-profile="firefox" aria-pressed="false" title="Firefox HEv3 Exponential Stagger (50ms x2 / 150ms TCP Gate — VNIX Canary)">Firefox 50ms</button>
+              </div>
+              <span id="profile-auto-tag" class="mono mut2" style="font-size:10.5px;"></span>
+            </div>
+
+            <label class="strict-toggle">
+              <input id="strict-compliance" type="checkbox" checked>
+              <span data-i18n="strict_label">--strict-compliance (Kiểm tra Glue Record .vn)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="audit-loading" class="audit-loading" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="audit-loading-text">Đang kiểm tra DNS AAAA/MX/NS, Glue Record .vn &amp; QUIC HEv3…</span>
+        </div>
+
+        <div id="audit-result" class="audit-result">
+          <!-- Severity-colored Diagnosis Banner -->
+          <div id="diag-banner" class="diag-banner ok">
+            <div class="diag-left">
+              <div class="audit-domain-title">
+                <span id="res-domain" class="audit-domain-name">viettel.vn</span>
+                <span id="res-status-badge" class="status-badge ok">● Đạt chuẩn Dual-Stack</span>
+              </div>
+              <p id="res-summary" class="diag-desc"></p>
+            </div>
+            <button id="open-pdf-btn" type="button" class="btn-ghost">
+              <span aria-hidden="true">📄</span> <span data-i18n="btn_pdf">Tải hồ sơ PDF (Typst)</span>
+            </button>
+          </div>
+
+          <!-- 7-Cell AuditDossier Telemetry Grid -->
+          <div class="conn-grid">
+            <div class="cell">
+              <span class="cell-k">web_ipv6_ready (AAAA)</span>
+              <div class="cell-v"><span class="mono" id="a-web-ready">—</span></div>
+            </div>
+            <div class="cell">
+              <span class="cell-k">web_ipv6_reachable (L7 TLS)</span>
+              <div class="cell-v"><span class="mono" id="a-web-reach">—</span></div>
+            </div>
+            <div class="cell">
+              <span class="cell-k">mx_ipv6_ready (Mail MX)</span>
+              <div class="cell-v"><span class="mono" id="a-mx-ready">—</span></div>
+            </div>
+            <div class="cell">
+              <span class="cell-k">ns_ipv6_ready (Auth NS)</span>
+              <div class="cell-v"><span class="mono" id="a-ns-ready">—</span></div>
+            </div>
+            <div class="cell">
+              <span class="cell-k">strict_glue_ready (.vn Glue)</span>
+              <div class="cell-v"><span class="mono" id="a-glue-ready">—</span></div>
+            </div>
+            <div class="cell accent">
+              <span class="cell-k">fallback_penalty_ms (HEv3)</span>
+              <div class="cell-v"><span class="mono" id="a-penalty">—</span></div>
+            </div>
+            <div class="cell full" id="g-route-cell">
+              <div class="route-cell-head">
+                <span class="cell-k" data-i18n="gate_route_lbl">Định tuyến Địa lý (VNIX vs HKG/SIN)</span>
+                <span class="mono mut2 route-cell-sub" data-i18n="gate_route_sub">PoP biên CDN · ΔRTT · BGP ASN/PTR</span>
+              </div>
+              <div class="cell-v" id="g-route-locality"><span class="route-pill mut">—</span></div>
+            </div>
+          </div>
+
+          <!-- Gate 4: 5-Probe Server-Side Micro-Burst Telemetry -->
+          <div id="audit-burst-panel" class="burst-panel" hidden></div>
+
+          <!-- Interactive SVG Happy Eyeballs Latency Waterfall Chart -->
+          <div class="waterfall-wrap">
+            <div class="waterfall-head">
+              <span class="waterfall-title" data-i18n="waterfall_title">Biểu đồ độ trễ Happy Eyeballs v3 (Waterfall)</span>
+              <span class="mono mut2" style="font-size:11px;" id="waterfall-caption">RFC 8305 · 250ms Safari QUIC Timer</span>
+            </div>
+            <div id="waterfall-chart-area"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         4. CONNECTION QUALITY (OPT-IN 500ms LIVE PROBE)
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="quality" class="sect" aria-label="Chất lượng kết nối">
+      <div class="sect-head q-sect-head">
+        <div>
+          <span class="kicker" data-i18n="q_kicker">Đo trực tiếp</span>
+          <h2 data-i18n="q_title">Chất lượng kết nối</h2>
+        </div>
+        <button id="q-toggle" class="btn-cy" type="button">
+          <span aria-hidden="true">▶</span> <span data-i18n="btn_start">Bắt đầu</span>
+        </button>
+      </div>
+
+      <div class="q-grid">
+        <div class="q-lane q-ipv4" id="q-lane-ipv4">
+          <div class="q-head">
+            <div class="fam-chip v4">IP<span>v4</span></div>
+            <span class="q-label">IPv4</span>
+            <span class="q-state-lbl" id="q-state-ipv4"></span>
+            <span class="q-live" id="q-live-ipv4"></span>
+          </div>
+          <div class="q-stats">
+            <div class="q-stat"><span class="q-k">RTT</span><span class="q-v mono" id="q-rtt-ipv4">–</span></div>
+            <div class="q-stat"><span class="q-k">avg</span><span class="q-v mono" id="q-avg-ipv4">—</span></div>
+            <div class="q-stat"><span class="q-k">jitter</span><span class="q-v mono" id="q-jit-ipv4">—</span></div>
+            <div class="q-stat"><span class="q-k">loss</span><span class="q-v mono" id="q-loss-ipv4">—</span></div>
+          </div>
+          <div class="q-chart">
+            <svg class="q-spark-svg" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+              <polyline id="q-spark-ipv4" class="q-spark" points=""></polyline>
+            </svg>
+          </div>
+        </div>
+
+        <div class="q-lane q-ipv6" id="q-lane-ipv6">
+          <div class="q-head">
+            <div class="fam-chip v6">IP<span>v6</span></div>
+            <span class="q-label">IPv6</span>
+            <span class="q-state-lbl" id="q-state-ipv6"></span>
+            <span class="q-live" id="q-live-ipv6"></span>
+          </div>
+          <div class="q-stats">
+            <div class="q-stat"><span class="q-k">RTT</span><span class="q-v mono" id="q-rtt-ipv6">–</span></div>
+            <div class="q-stat"><span class="q-k">avg</span><span class="q-v mono" id="q-avg-ipv6">—</span></div>
+            <div class="q-stat"><span class="q-k">jitter</span><span class="q-v mono" id="q-jit-ipv6">—</span></div>
+            <div class="q-stat"><span class="q-k">loss</span><span class="q-v mono" id="q-loss-ipv6">—</span></div>
+          </div>
+          <div class="q-chart">
+            <svg class="q-spark-svg" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+              <polyline id="q-spark-ipv6" class="q-spark" points=""></polyline>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <p class="conn-note" data-i18n-html="q_note">
+        Nhấn <b>Bắt đầu</b> để đo trực tiếp <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ip6.ipv6.transvina.vn</code>, hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ) mỗi ~500 ms — tính cửa sổ trượt 30 mẫu cho <b>RTT</b> (hiện tại + trung bình), <b>Jitter</b> (độ lệch trung bình theo RFC 3550) và <b>Packet Loss</b> (% mất gói), hiển thị trực tiếp bằng sparkline. Tự động tạm dừng khi ẩn tab trình duyệt.
+      </p>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         5. YOUR CONNECTION
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="connection" class="sect" aria-label="Thông tin kết nối của bạn">
+      <div class="sect-head">
+        <span class="kicker" data-i18n="conn_kicker">Mạng của bạn</span>
+        <h2 data-i18n="conn_title">Thông tin kết nối</h2>
+      </div>
+
+      <div class="conn-grid">
+        <div class="cell v4">
+          <span class="cell-k" data-i18n="c_ipv4_lbl">Địa chỉ IPv4</span>
+          <div class="cell-v"><span class="mono" id="c-ipv4">…</span></div>
+        </div>
+        <div class="cell v6 wide">
+          <span class="cell-k" data-i18n="c_ipv6_lbl">Địa chỉ IPv6</span>
+          <div class="cell-v"><span class="mono" id="c-ipv6">…</span></div>
+        </div>
+        <div class="cell">
+          <span class="cell-k">ASN</span>
+          <div class="cell-v"><span class="mono" id="c-asn">—</span></div>
+        </div>
+        <div class="cell wide">
+          <span class="cell-k" data-i18n="c_org_lbl">Tổ chức (Organisation)</span>
+          <div class="cell-v"><span class="mono" id="c-org">—</span></div>
+        </div>
+        <div class="cell">
+          <span class="cell-k">ISP</span>
+          <div class="cell-v"><span class="mono" id="c-isp">—</span></div>
+        </div>
+        <div class="cell">
+          <span class="cell-k" data-i18n="c_type_lbl">Loại kết nối</span>
+          <div class="cell-v"><span class="mono" id="c-conntype">…</span></div>
+        </div>
+        <div class="cell">
+          <span class="cell-k" data-i18n="c_loc_lbl">Quốc gia / RIR</span>
+          <div class="cell-v"><span class="mono" id="c-loc">—</span></div>
+        </div>
+        <div class="cell">
+          <span class="cell-k" data-i18n="c_coords_lbl">Dải định tuyến BGP</span>
+          <div class="cell-v"><span class="mono" id="c-coords">—</span></div>
+        </div>
+        <div class="cell wide">
+          <span class="cell-k">Reverse DNS (PTR)</span>
+          <div class="cell-v"><span class="mono" id="c-ptr">—</span></div>
+        </div>
+        <div class="cell">
+          <span class="cell-k">TLS</span>
+          <div class="cell-v" id="c-tls">
+            <span class="mono mut">—</span>
+          </div>
+        </div>
+        <div class="cell">
+          <span class="cell-k" data-i18n="c_proto_lbl">Giao thức</span>
+          <div class="cell-v" id="c-proto">
+            <span class="mono mut">—</span>
+          </div>
+        </div>
+        <div class="cell accent">
+          <span class="cell-k">Edge POP</span>
+          <div class="cell-v"><span class="mono" id="c-pop">…</span></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         6. DEVELOPER & CLI API
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="api" class="sect" aria-label="Developer and CLI API">
+      <div class="sect-head">
+        <span class="kicker" data-i18n="api_kicker">Tự động hóa &amp; CI/CD</span>
+        <h2 data-i18n="api_title">API cho Kỹ sư &amp; CLI</h2>
+        <p class="api-lede" data-i18n-html="api_lede">
+          Các endpoint JSON và Typst PDF được phục vụ trực tiếp từ binary tĩnh Axum. Hỗ trợ đầy đủ CORS và <code>Timing-Allow-Origin: *</code>.
+        </p>
+      </div>
+
+      <div class="api-list">
+        <details class="api-row" open>
+          <summary>
+            <span class="api-method get">GET</span>
+            <span class="api-path">/api/whoami</span>
+            <span class="api-desc" data-i18n="api_whoami_desc">Trả về họ IP, địa chỉ IP chuẩn hóa, BGP ASN/Prefix, PTR &amp; giao thức</span>
+          </summary>
+          <div class="api-body">
+            <div class="api-curl-bar">
+              <span class="api-curl-head" data-i18n="api_example">Ví dụ · curl (-4 / -6)</span>
+              <button type="button" class="copy-btn" data-copy="curl -6 -s https://ipv6.transvina.vn/api/whoami | jq ." data-i18n="btn_copy">Sao chép</button>
+            </div>
+            <pre class="api-curl"><span class="prompt">$ </span>curl -6 -s https://ipv6.transvina.vn/api/whoami | jq .</pre>
+          </div>
+        </details>
+
+        <details class="api-row">
+          <summary>
+            <span class="api-method get">GET</span>
+            <span class="api-path">/api/ping</span>
+            <span class="api-desc" data-i18n="api_ping_desc">Endpoint đo độ trễ RTT &amp; Jitter dưới 1 ms (kèm /api/wan-ping cho máy trạm)</span>
+          </summary>
+          <div class="api-body">
+            <div class="api-curl-bar">
+              <span class="api-curl-head" data-i18n="api_example_ping">Ví dụ · curl</span>
+              <button type="button" class="copy-btn" data-copy="curl -4 -w 'ttfb:%{time_starttransfer}s\n' -o /dev/null -s https://ip4.ipv6.transvina.vn/api/ping" data-i18n="btn_copy">Sao chép</button>
+            </div>
+            <pre class="api-curl"><span class="prompt">$ </span>curl -4 -w 'ttfb:%{time_starttransfer}s\n' -o /dev/null -s https://ip4.ipv6.transvina.vn/api/ping</pre>
+          </div>
+        </details>
+
+        <details class="api-row">
+          <summary>
+            <span class="api-method post">POST</span>
+            <span class="api-path">/api/audit</span>
+            <span class="api-desc" data-i18n="api_audit_desc">Chạy engine kiểm tra HEv3 (Safari 250ms / Chrome 300ms / Firefox 50ms) &amp; Glue Record .vn</span>
+          </summary>
+          <div class="api-body">
+            <div class="api-curl-bar">
+              <span class="api-curl-head" data-i18n="api_example_audit">Ví dụ · curl</span>
+              <button type="button" class="copy-btn" id="api-audit-copy" data-copy="curl -s -X POST https://ipv6.transvina.vn/api/audit -H 'Content-Type: application/json' -d '{&quot;domain&quot;:&quot;viettel.vn&quot;,&quot;profile&quot;:&quot;safari&quot;,&quot;strict_compliance&quot;:true}' | jq ." data-i18n="btn_copy">Sao chép</button>
+            </div>
+            <pre class="api-curl" id="api-audit-pre"><span class="prompt">$ </span>curl -s -X POST https://ipv6.transvina.vn/api/audit \
+  -H 'Content-Type: application/json' \
+  -d '{"domain":"viettel.vn","profile":"safari","strict_compliance":true}' | jq .</pre>
+          </div>
+        </details>
+
+        <details class="api-row">
+          <summary>
+            <span class="api-method get">GET</span>
+            <span class="api-path" id="api-pdf-path">/api/audit/{domain}/pdf?lang=vi</span>
+            <span class="api-desc" data-i18n="api_pdf_desc">Xuất trực tiếp hồ sơ PDF điều hành từ RAM (Typst)</span>
+          </summary>
+          <div class="api-body">
+            <div class="api-curl-bar">
+              <span class="api-curl-head" data-i18n="api_example_pdf">Ví dụ · curl</span>
+              <button type="button" class="copy-btn" id="api-pdf-copy" data-copy="curl -sL 'https://ipv6.transvina.vn/api/audit/viettel.vn/pdf?lang=vi' -o ipv6-audit-viettel.vn-vi.pdf" data-i18n="btn_copy">Sao chép</button>
+            </div>
+            <pre class="api-curl" id="api-pdf-pre"><span class="prompt">$ </span>curl -sL 'https://ipv6.transvina.vn/api/audit/viettel.vn/pdf?lang=vi' -o ipv6-audit-viettel.vn-vi.pdf</pre>
+          </div>
+        </details>
+      </div>
+
+      <div class="subnote" data-i18n-html="api_subnote">
+        <b>Ép giao thức IPv4 hoặc IPv6 riêng biệt:</b> Sử dụng 2 tên miền đơn ngăn xếp (single-stack) để tách biệt kiểm thử định tuyến:
+        <div class="subnote-codes">
+          <code class="am">ip4.ipv6.transvina.vn (chỉ bản ghi A)</code>
+          <code class="cy">ip6.ipv6.transvina.vn (chỉ bản ghi AAAA)</code>
+        </div>
+        Trên dòng lệnh, <code>curl -4</code> và <code>curl -6</code> mang lại kết quả tương tự trên tên miền dual-stack chính.
+      </div>
+    </section>
+  </main>
+
+  <!-- ═════════════════════════════════════════════════════════════════════════
+       7. FOOTER
+       ═════════════════════════════════════════════════════════════════════════ -->
+  <footer class="site-footer">
+    <div class="foot-row">
+      <div>
+        <div class="foot-served">
+          <span class="livedot" aria-hidden="true"></span>
+          <span data-i18n-html="foot_served">Vận hành tại <b>Viettel IDC (Hà Nội)</b></span>
+        </div>
+        <p class="foot-sub" data-i18n="foot_sub">Axum · Static MUSL · Typst-Bake · sub-5 ms nội địa Việt Nam</p>
+      </div>
+      <nav class="foot-links" aria-label="Footer">
+        <a class="am" href="#race"><span class="am6">ip4.</span>ipv6.transvina.vn</a>
+        <a class="cy" href="#race"><span class="cy6">ip6.</span>ipv6.transvina.vn</a>
+        <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305</a>
+        <a href="https://github.com/indianason/ipv6-audit/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+      </nav>
+    </div>
+    <p class="foot-note" data-i18n-html="foot_note">
+      Dùng <code class="am">ip4.ipv6.transvina.vn</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ip6.ipv6.transvina.vn</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.
+    </p>
+    <p class="foot-note mut" data-i18n-html="foot_license">
+      Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">v0.3.0</span>
+    </p>
+  </footer>
+
+  <!-- ═════════════════════════════════════════════════════════════════════════
+       TYPST EXECUTIVE PDF DOSSIER MODAL
+       ═════════════════════════════════════════════════════════════════════════ -->
+  <div id="pdf-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <span id="pdf-modal-title" class="modal-title" data-i18n="modal_title">Xem trước Hồ sơ PDF Điều hành (Typst)</span>
+        <button id="pdf-modal-close" type="button" class="modal-close" aria-label="Đóng">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="pdf-endpoint-bar">
+          <span class="api-method get" style="width:auto;padding:2px 6px;">GET</span>
+          <span id="pdf-endpoint-url">/api/audit/viettel.vn/pdf?lang=vi</span>
+        </div>
+
+        <div class="pdf-paper">
+          <div class="pdf-paper-top">
+            <div>
+              <div class="pdf-kicker" id="pdf-kicker-text">TRANSVINA IPV6-AUDIT · BÁO CÁO KỸ THUẬT v0.3.0</div>
+              <div class="pdf-h1" id="pdf-domain">viettel.vn</div>
+              <div class="pdf-sub" id="pdf-meta-line">Biên dịch trong RAM bởi typst-bake + Roboto + Plotters</div>
+            </div>
+            <span id="pdf-status-pill" class="pdf-pill ok">Đạt chuẩn Dual-Stack</span>
+          </div>
+
+          <p class="pdf-summary" id="pdf-summary-text"></p>
+
+          <table class="pdf-table">
+            <tbody id="pdf-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="mono mut2" style="font-size:11px;" id="pdf-filename">ipv6-audit-viettel.vn-vi.pdf</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="pdf-download-btn" type="button" class="btn-cy">
+            <span aria-hidden="true">⬇</span> <span id="pdf-download-lbl" data-i18n="btn_download_pdf">Tải PDF gốc (Typst)</span>
+          </button>
+          <a id="pdf-open-tab-btn" class="btn-ghost" href="/api/audit/viettel.vn/pdf?lang=vi" target="_blank" rel="noopener">
+            <span aria-hidden="true">↗</span> <span data-i18n="btn_open_tab">Mở tab PDF</span>
+          </a>
+          <button id="pdf-close-btn" type="button" class="btn-ghost" data-i18n="btn_close">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       Transvina IPv6-Audit v0.3.0 — Live Bilingual Frontend Engine
+       - Connected directly to Axum endpoints:
+         GET /api/whoami (?wan=1 on local dev), GET /api/ping, GET /api/wan-ping,
+         POST /api/audit, GET /api/audit/{domain}/pdf
+       - Auto-detects Safari/iOS (250ms), Chrome/Chromium (300ms), and Firefox (50ms x2)
+       - Renders Gate-4 micro-burst telemetry, Route Locality (VNIX vs HKG/SIN),
+         and honest Vantage-Point IPv4-Only notices
+       ========================================================================= */
+    (function () {
+      'use strict';
+
+      var $ = function (id) { return document.getElementById(id); };
+      var round = function (n) { return Math.max(0, Math.round(n)); };
+      var jitterRand = function (base, spread) {
+        return Math.max(1, Math.round(base + (Math.random() - 0.5) * 2 * spread));
+      };
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // ── Environment & Split-Stack Endpoint Detection ───────────────────────
+      var hostName = (window.location.hostname || '127.0.0.1').toLowerCase();
+      var isLocalDev = (
+        hostName === '127.0.0.1' ||
+        hostName === 'localhost' ||
+        hostName === '[::1]' ||
+        hostName === '::1' ||
+        /^192\.168\./.test(hostName) ||
+        /^10\./.test(hostName) ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostName)
+      );
+      var baseDualHost = hostName.replace(/^ip[46]\./, '');
+      var hasSplitSubdomains = !isLocalDev && baseDualHost.indexOf('.') !== -1;
+
+      function endpointForFamily(fam, path) {
+        if (hasSplitSubdomains) {
+          var sub = fam === 'ipv6' ? 'ip6.' : 'ip4.';
+          return window.location.protocol + '//' + sub + baseDualHost + path;
+        }
+        return path;
+      }
+
+      // ── Browser Happy Eyeballs v3 Profile (Safari 250ms | Chrome 300ms | Firefox 50ms) ─
+      function detectBrowserProfile() {
+        var ua = navigator.userAgent || '';
+        // All iOS browsers (Safari, CriOS, FxiOS, Zalo/FB WebViews) use Apple's 250ms OS stack
+        if (/iPhone|iPad|iPod|CriOS\/|FxiOS\//.test(ua)) {
+          return 'safari';
+        }
+        if (ua.indexOf('Firefox/') !== -1) {
+          return 'firefox';
+        }
+        if (ua.indexOf('Chrome/') !== -1 || ua.indexOf('Chromium/') !== -1) {
+          return 'chrome';
+        }
+        return 'safari';
+      }
+
+      function profileDisplayName(prof) {
+        if (prof === 'firefox') return 'Firefox';
+        if (prof === 'chrome') return 'Chrome';
+        return 'Safari';
+      }
+
+      // First speculative HEv3 stagger timer (50ms Firefox, 250ms Safari, 300ms Chrome)
+      function profileStaggerMs(prof) {
+        var p = prof || currentProfile;
+        if (p === 'firefox') return 50;
+        if (p === 'chrome') return 300;
+        return 250;
+      }
+
+      // Calibrated TCP fallback boundary matching src/dto.rs (150ms Firefox 50+100ms, 250ms Safari, 300ms Chrome)
+      function profileThresholdMs(prof) {
+        var p = prof || currentProfile;
+        if (p === 'firefox') return 150;
+        if (p === 'chrome') return 300;
+        return 250;
+      }
+
+      var currentProfile = detectBrowserProfile();
+      var profileAutoDetected = true;
+
+      function currentThresholdMs() {
+        return profileThresholdMs(currentProfile);
+      }
+
+      // ── Bilingual Dictionary (Vietnamese default + English) ────────────────
+      var I18N = {
+        vi: {
+          page_title: 'ipv6.transvina.vn · Đua kết nối IPv4 vs IPv6 & Kiểm tra hạ tầng .vn',
+          nav_race: 'Đua giao thức',
+          nav_audit: 'Kiểm tra .vn',
+          nav_quality: 'Chất lượng',
+          nav_connection: 'Kết nối',
+          hero_pill: 'Lộ trình IPv6 Việt Nam 2026–2030 · IPv4 · IPv6 · QUIC',
+          hero_h1: 'Theo dõi trình duyệt <span class="cy">đua</span><br>IPv4 vs IPv6',
+          hero_lede: 'Công cụ kỹ thuật trực quan hóa thuật toán <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305 Happy Eyeballs</a> &amp; HTTP/3 QUIC trực tiếp tại <b>Viettel IDC</b> — kết hợp kiểm tra hạ tầng tên miền <code>.vn</code> và xuất hồ sơ PDF bằng Typst.',
+          race_title: 'Đua giao thức Happy Eyeballs',
+          sc_live: 'Đo trực tiếp (/api/ping · /api/wan-ping)',
+          sc_viettel: 'Mô phỏng: Viettel Fiber (Dual-Stack HTTP/3)',
+          sc_quic_trap: 'Mô phỏng: Bẫy QUIC (QUIC Trap +250ms)',
+          sc_ipv4_only: 'Mô phỏng: Hạ tầng cũ (IPv4-Only)',
+          btn_run_again: 'Chạy lại',
+          conn_badge_prefix: 'Trình duyệt kết nối qua',
+          conn_badge_suffix: '(thực tế từ /api/whoami)',
+          conn_badge_wan_suffix: '(thực tế qua WAN /api/whoami?wan=1)',
+          conn_badge_sim: '(kịch bản mô phỏng)',
+          gate_route_lbl: 'Định tuyến Địa lý (VNIX vs HKG/SIN)',
+          gate_route_sub: 'PoP biên CDN · ΔRTT · BGP ASN/PTR',
+          no_response: 'không phản hồi',
+          no_v6_route: 'không có định tuyến IPv6',
+          legend_hint: '— phát lại theo thời gian thực; di chuột vào thanh để xem chi tiết ms',
+          whatis_summary: 'Cơ chế này hoạt động ra sao?',
+          whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói IPv6, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ip4.ipv6.transvina.vn</code> và <code class="cy">ip6.ipv6.transvina.vn</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.',
+          racing_now: 'Đang đo trực tiếp IPv4 vs IPv6…',
+          audit_kicker: 'Công cụ doanh nghiệp',
+          audit_title: 'Kiểm tra hạ tầng tên miền .vn',
+          audit_placeholder: 'Nhập tên miền .vn (vd: viettel.vn)',
+          btn_audit: 'Kiểm tra',
+          presets_label: 'Mẫu:',
+          profile_label: 'HEv3:',
+          profile_auto: '(tự động)',
+          strict_label: '--strict-compliance (Kiểm tra Glue Record .vn)',
+          btn_pdf: 'Tải hồ sơ PDF (Typst)',
+          waterfall_title: 'Biểu đồ độ trễ Happy Eyeballs v3 (Waterfall)',
+          q_kicker: 'Đo trực tiếp',
+          q_title: 'Chất lượng kết nối',
+          btn_start: 'Bắt đầu',
+          btn_stop: 'Dừng',
+          q_no_resp: 'không phản hồi',
+          q_note: 'Nhấn <b>Bắt đầu</b> để đo trực tiếp <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ip6.ipv6.transvina.vn</code>, hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ) mỗi ~500 ms — tính cửa sổ trượt 30 mẫu cho <b>RTT</b> (hiện tại + trung bình), <b>Jitter</b> (độ lệch trung bình theo RFC 3550) và <b>Packet Loss</b> (% mất gói), hiển thị trực tiếp bằng sparkline. Tự động tạm dừng khi ẩn tab trình duyệt.',
+          conn_kicker: 'Mạng của bạn',
+          conn_title: 'Thông tin kết nối',
+          c_ipv4_lbl: 'Địa chỉ IPv4',
+          c_ipv6_lbl: 'Địa chỉ IPv6',
+          c_org_lbl: 'Tổ chức (Organisation)',
+          c_type_lbl: 'Loại kết nối',
+          c_loc_lbl: 'Quốc gia / RIR',
+          c_coords_lbl: 'Dải định tuyến BGP',
+          c_proto_lbl: 'Giao thức',
+          api_kicker: 'Tự động hóa & CI/CD',
+          api_title: 'API cho Kỹ sư & CLI',
+          api_lede: 'Các endpoint JSON và Typst PDF được phục vụ trực tiếp từ binary tĩnh Axum. Hỗ trợ đầy đủ CORS và <code>Timing-Allow-Origin: *</code>.',
+          api_whoami_desc: 'Trả về họ IP, địa chỉ IP chuẩn hóa, BGP ASN/Prefix, PTR & giao thức',
+          api_ping_desc: 'Endpoint đo độ trễ RTT & Jitter dưới 1 ms (kèm /api/wan-ping cho máy trạm)',
+          api_audit_desc: 'Chạy engine kiểm tra HEv3 (Safari 250ms / Chrome 300ms / Firefox 50ms) & Glue Record .vn',
+          api_pdf_desc: 'Xuất trực tiếp hồ sơ PDF điều hành từ RAM (Typst)',
+          api_example: 'Ví dụ · curl (-4 / -6)',
+          api_example_ping: 'Ví dụ · curl',
+          api_example_audit: 'Ví dụ · curl',
+          api_example_pdf: 'Ví dụ · curl',
+          btn_copy: 'Sao chép',
+          btn_copied: 'Đã chép ✓',
+          api_subnote: '<b>Ép giao thức IPv4 hoặc IPv6 riêng biệt:</b> Sử dụng 2 tên miền đơn ngăn xếp (single-stack) để tách biệt kiểm thử định tuyến:<div class="subnote-codes"><code class="am">ip4.ipv6.transvina.vn (chỉ bản ghi A)</code><code class="cy">ip6.ipv6.transvina.vn (chỉ bản ghi AAAA)</code></div>Trên dòng lệnh, <code>curl -4</code> và <code>curl -6</code> mang lại kết quả tương tự trên tên miền dual-stack chính.',
+          foot_served: 'Vận hành tại <b>Viettel IDC (Hà Nội)</b>',
+          foot_sub: 'Axum · Static MUSL · Typst-Bake · sub-5 ms nội địa Việt Nam',
+          foot_note: 'Dùng <code class="am">ip4.ipv6.transvina.vn</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ip6.ipv6.transvina.vn</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.',
+          foot_license: 'Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">v0.3.0</span>',
+          modal_title: 'Xem trước Hồ sơ PDF Điều hành (Typst)',
+          pdf_kicker: 'TRANSVINA IPV6-AUDIT · BÁO CÁO KỸ THUẬT v0.3.0',
+          pdf_meta: 'Biên dịch trực tiếp trong RAM bởi typst-bake + Roboto + Plotters · Ngôn ngữ: Tiếng Việt',
+          btn_download_pdf: 'Tải PDF gốc (Typst)',
+          btn_downloading_pdf: 'Đang kết xuất PDF…',
+          btn_open_tab: 'Mở tab PDF',
+          btn_close: 'Đóng',
+          bool_true: '✓ Đạt (true)',
+          bool_false: '✕ Lỗi (false)',
+          bool_skipped: 'Bỏ qua (--strict tắt)',
+          bool_vantage_skip: '⚠ Bỏ qua (Máy trạm IPv4-Only)',
+          wf_native_label: 'IPv6 HTTP/3 QUIC',
+          wf_native_tcp_label: 'IPv6 TCP + TLS 1.3',
+          wf_native_quic_cap: 'IPv6 HTTP/3 QUIC gốc',
+          wf_native_tcp_cap: 'IPv6 TCP+TLS 1.3 gốc',
+          wf_beat_stagger: ' · Thắng nhánh dự phòng +{gate}ms (hủy 1 kết nối phụ)',
+          wf_native_ok: 'ms · Thắng cuộc (0 ms phạt)',
+          wf_timeout_label: 'IPv6 / QUIC Trễ',
+          wf_fallback_label: 'TCP / IPv4 Dự phòng',
+          wf_no_aaaa_label: 'Bản ghi AAAA',
+          wf_wasted: 'ms bị treo',
+          wf_total_wait: 'Ngưỡng {prof} {th}ms · Tổng thời gian chờ: {total} ms (+{pen} ms độ trễ phạt)',
+          audit_probing_strict: 'Đang kiểm tra trực tiếp {domain} [{prof} {th}ms · AAAA/MX/NS + Glue .vn + QUIC] ({sec}s)…',
+          audit_probing_basic: 'Đang kiểm tra trực tiếp {domain} [{prof} {th}ms · AAAA/MX/NS + QUIC] ({sec}s)…',
+          pdf_rows: [
+            'Tên miền mục tiêu',
+            'Hồ sơ bộ đếm trình duyệt (HEv3)',
+            'web_ipv6_ready (Bản ghi AAAA)',
+            'web_ipv6_reachable (L7 TLS/QUIC)',
+            'mx_ipv6_ready (Mail Exchange MX)',
+            'ns_ipv6_ready (Nameserver NS)',
+            'strict_glue_ready (Glue Record .vn)',
+            'Độ trễ thăm dò / Phạt HEv3',
+            'Định tuyến Địa lý (VNIX vs HKG/SIN)'
+          ]
+        },
+        en: {
+          page_title: 'ipv6.transvina.vn · IPv4 vs IPv6 Connectivity & .vn Infrastructure Audit',
+          nav_race: 'Race',
+          nav_audit: '.vn Audit',
+          nav_quality: 'Quality',
+          nav_connection: 'Connection',
+          hero_pill: 'Vietnam 2026–2030 IPv6 Mandate · IPv4 · IPv6 · QUIC',
+          hero_h1: 'Watch your browser <span class="cy">race</span><br>IPv4 vs IPv6',
+          hero_lede: 'A developer tool that visualizes <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305 Happy Eyeballs</a> &amp; HTTP/3 QUIC live on <b>Viettel IDC</b> — paired with on-demand <code>.vn</code> infrastructure auditing and Typst PDF dossiers.',
+          race_title: 'The Happy Eyeballs Race',
+          sc_live: 'Live Network Probe (/api/ping · /api/wan-ping)',
+          sc_viettel: 'Simulate: Viettel Fiber (Dual-Stack HTTP/3)',
+          sc_quic_trap: 'Simulate: QUIC Trap (+250ms Penalty)',
+          sc_ipv4_only: 'Simulate: Legacy Infrastructure (IPv4-Only)',
+          btn_run_again: 'Run again',
+          conn_badge_prefix: 'Browser connected via',
+          conn_badge_suffix: '(live from /api/whoami)',
+          conn_badge_wan_suffix: '(live WAN via /api/whoami?wan=1)',
+          conn_badge_sim: '(simulated scenario)',
+          gate_route_lbl: 'Route Locality (VNIX vs HKG/SIN)',
+          gate_route_sub: 'CDN Edge PoP · ΔRTT · BGP ASN/PTR',
+          no_response: 'no response',
+          no_v6_route: 'no IPv6 route',
+          legend_hint: '— animated replay; hover a lane for exact times',
+          whatis_summary: 'What is this?',
+          whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> is the algorithm browsers use when a host has both IPv4 and IPv6 addresses. It gives <b>IPv6 a 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox) head-start</b> so modern networks win by default, falling back to IPv4 if IPv6 fails. However, if an enterprise firewall silently drops <b>UDP/443 (QUIC)</b> or blackholes IPv6, users stall for the full timer — known as the <b>QUIC Trap</b>. The bars above measure DNS · TCP · TLS · TTFB · Download live via <code>/api/ping</code> (<code class="am">ip4.ipv6.transvina.vn</code> and <code class="cy">ip6.ipv6.transvina.vn</code>) or <code>/api/wan-ping</code> on local workstations.',
+          racing_now: 'Probing live IPv4 vs IPv6…',
+          audit_kicker: 'Enterprise engine',
+          audit_title: 'Audit a .vn Domain',
+          audit_placeholder: 'Enter a .vn domain (e.g. viettel.vn)',
+          btn_audit: 'Audit',
+          presets_label: 'Presets:',
+          profile_label: 'HEv3:',
+          profile_auto: '(auto)',
+          strict_label: '--strict-compliance (.vn Glue Record Trace)',
+          btn_pdf: 'Download PDF Dossier',
+          waterfall_title: 'Happy Eyeballs v3 Latency Waterfall',
+          q_kicker: 'Live probe',
+          q_title: 'Connection Quality',
+          btn_start: 'Start',
+          btn_stop: 'Stop',
+          q_no_resp: 'no response',
+          q_note: 'Press <b>Start</b> to probe <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ip6.ipv6.transvina.vn</code>, or <code>/api/wan-ping</code> on local workstations) every ~500 ms — a 30-sample rolling window of <b>RTT</b> (latest + avg), <b>Jitter</b> (RFC 3550 mean absolute delta) and <b>Packet Loss</b> (%), with a live sparkline. Automatically pauses when the tab is hidden.',
+          conn_kicker: 'Your network',
+          conn_title: 'Your Connection',
+          c_ipv4_lbl: 'IPv4 Address',
+          c_ipv6_lbl: 'IPv6 Address',
+          c_org_lbl: 'Organisation',
+          c_type_lbl: 'Connection Type',
+          c_loc_lbl: 'Country / RIR',
+          c_coords_lbl: 'BGP Prefix',
+          c_proto_lbl: 'Protocol',
+          api_kicker: 'Automation & CI/CD',
+          api_title: 'Developer & CLI API',
+          api_lede: 'Scriptable JSON and Typst PDF endpoints served directly from the static Axum binary. CORS and <code>Timing-Allow-Origin: *</code> enabled.',
+          api_whoami_desc: 'Returns observed IP family, canonical IP, BGP ASN/Prefix, PTR & transport protocol',
+          api_ping_desc: 'Sub-millisecond RTT & Jitter probe endpoint (plus /api/wan-ping for local hosts)',
+          api_audit_desc: 'Run the HEv3 (Safari 250ms / Chrome 300ms / Firefox 50ms) & .vn Glue Record engine',
+          api_pdf_desc: 'Stream executive Typst PDF dossier directly from RAM',
+          api_example: 'Example · curl (-4 / -6)',
+          api_example_ping: 'Example · curl',
+          api_example_audit: 'Example · curl',
+          api_example_pdf: 'Example · curl',
+          btn_copy: 'Copy',
+          btn_copied: 'Copied ✓',
+          api_subnote: '<b>Force a specific IP family:</b> Target our split single-stack hostnames to isolate IPv4 vs. IPv6 routing behavior:<div class="subnote-codes"><code class="am">ip4.ipv6.transvina.vn (A-record only)</code><code class="cy">ip6.ipv6.transvina.vn (AAAA-record only)</code></div>On the CLI, <code>curl -4</code> and <code>curl -6</code> achieve the same on the dual-stack host.',
+          foot_served: 'Served from <b>Viettel IDC (Hanoi)</b>',
+          foot_sub: 'Axum · Static MUSL · Typst-Bake · sub-5 ms domestic Vietnam latency',
+          foot_note: 'Use <code class="am">ip4.ipv6.transvina.vn</code> to force IPv4 (A-record only) or <code class="cy">ip6.ipv6.transvina.vn</code> to force IPv6 (AAAA-record only). For humans on the CLI: <code>curl -4</code> / <code>curl -6</code> do the same on a dual-stack host.',
+          foot_license: 'Copyright © 2026 <b>Transvina</b> · Licensed under <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">v0.3.0</span>',
+          modal_title: 'Typst Executive PDF Dossier Preview',
+          pdf_kicker: 'TRANSVINA IPV6-AUDIT · TECHNICAL REPORT v0.3.0',
+          pdf_meta: 'Compiled in-RAM via typst-bake + Roboto + Plotters · Language: English',
+          btn_download_pdf: 'Download Typst PDF',
+          btn_downloading_pdf: 'Compiling PDF…',
+          btn_open_tab: 'Open PDF Tab',
+          btn_close: 'Close',
+          bool_true: '✓ Pass (true)',
+          bool_false: '✕ Fail (false)',
+          bool_skipped: 'Skipped (--strict off)',
+          bool_vantage_skip: '⚠ Skipped (Host IPv4-Only)',
+          wf_native_label: 'Native IPv6 QUIC (H3)',
+          wf_native_tcp_label: 'Native IPv6 TLS 1.3',
+          wf_native_quic_cap: 'Native IPv6 HTTP/3 QUIC',
+          wf_native_tcp_cap: 'Native IPv6 TCP+TLS 1.3',
+          wf_beat_stagger: ' · Beat +{gate}ms staggered backup (1 backup socket cancelled)',
+          wf_native_ok: 'ms · Winner (0 ms penalty)',
+          wf_timeout_label: 'IPv6 / QUIC Delay',
+          wf_fallback_label: 'TCP / IPv4 Rescue',
+          wf_no_aaaa_label: 'AAAA Record',
+          wf_wasted: 'ms wasted',
+          wf_total_wait: '{prof} {th}ms Timer · Total wait: {total} ms (+{pen} ms fallback penalty)',
+          audit_probing_strict: 'Probing live {domain} [{prof} {th}ms · AAAA/MX/NS + .vn Glue + QUIC] ({sec}s)…',
+          audit_probing_basic: 'Probing live {domain} [{prof} {th}ms · AAAA/MX/NS + QUIC] ({sec}s)…',
+          pdf_rows: [
+            'Target Domain',
+            'Browser Timer Profile (HEv3)',
+            'web_ipv6_ready (AAAA Record)',
+            'web_ipv6_reachable (L7 TLS/QUIC)',
+            'mx_ipv6_ready (Mail Exchange MX)',
+            'ns_ipv6_ready (Authoritative NS)',
+            'strict_glue_ready (.vn TLD Glue)',
+            'Probe Latency / HEv3 Penalty',
+            'Route Locality (VNIX vs HKG/SIN)'
+          ]
+        }
+      };
+
+      var BURST_STRINGS = {
+        vi: {
+          title: 'Gate 4 · Đo chùm IPv6 từ máy chủ (5 mẫu QUIC/TCP)',
+          stable: 'ỔN ĐỊNH · ĐẠT CHUẨN',
+          unstable: 'CẢNH BÁO DAO ĐỘNG / MẤT GÓI',
+          blackhole: 'MẤT KẾT NỐI LỚP 7 (100% LOSS)',
+          vantagePill: 'MẠNG MÁY TRẠM IPV4-ONLY',
+          vantageSkip: 'Bỏ qua đo chùm Gate 4 vì kết nối Internet hiện tại của máy trạm chưa có định tuyến IPv6 ra ngoài.',
+          skipped: 'Bỏ qua đo chùm Gate 4 vì tên miền chưa có bản ghi Web AAAA.',
+          avgRtt: 'RTT trung bình',
+          jitter: 'Độ rung pha (RFC 3550)',
+          loss: 'Tỷ lệ mất gói',
+          spread: 'Độ dốc nghẽn (Δ↑)',
+          probes: 'mẫu đạt',
+          jitterCap: 'Ngưỡng an toàn < 30 ms',
+          bloatCap: 'Ngưỡng Bufferbloat < 75 ms'
+        },
+        en: {
+          title: 'Gate 4 · Server-Side IPv6 Micro-Burst (5 QUIC/TCP Probes)',
+          stable: 'STABLE · MANDATE READY',
+          unstable: 'UNSTABLE JITTER / LOSS',
+          blackhole: 'LAYER-7 BLACKHOLE (100% LOSS)',
+          vantagePill: 'HOST IPV4-ONLY',
+          vantageSkip: 'Gate 4 micro-burst skipped because this workstation connection currently lacks an outbound IPv6 route.',
+          skipped: 'Gate 4 micro-burst skipped because domain lacks a Web AAAA record.',
+          avgRtt: 'Average RTT',
+          jitter: 'Jitter (RFC 3550)',
+          loss: 'Packet Loss',
+          spread: 'Upward Spread (Δ↑)',
+          probes: 'probes ok',
+          jitterCap: 'Healthy ceiling < 30 ms',
+          bloatCap: 'Bufferbloat ceiling < 75 ms'
+        }
+      };
+
+      function renderRollingMetrics(reportOrDossier, explicitLang) {
+        var panel = $('audit-burst-panel');
+        if (!panel || !reportOrDossier) return;
+
+        if (reportOrDossier.is_error) {
+          panel.hidden = true;
+          panel.innerHTML = '';
+          return;
+        }
+
+        var activeLang = explicitLang || (document.documentElement.lang === 'en' ? 'en' : 'vi');
+        var dict = BURST_STRINGS[activeLang] || BURST_STRINGS.vi;
+        panel.hidden = false;
+
+        if (reportOrDossier.is_vantage_ipv4_only) {
+          panel.innerHTML =
+            '<div class="burst-header"><span>' + escapeHtml(dict.title) + '</span>' +
+            '<span class="burst-pill warn">' + escapeHtml(dict.vantagePill) + '</span></div>' +
+            '<div class="burst-empty">' + escapeHtml(dict.vantageSkip) + '</div>';
+          return;
+        }
+
+        var rm = reportOrDossier.rolling_metrics;
+        if (!reportOrDossier.web_ipv6_ready || !rm) {
+          panel.innerHTML =
+            '<div class="burst-header"><span>' + escapeHtml(dict.title) + '</span></div>' +
+            '<div class="burst-empty">' + escapeHtml(dict.skipped) + '</div>';
+          return;
+        }
+
+        if (rm.success_count === 0) {
+          panel.innerHTML =
+            '<div class="burst-header"><span>' + escapeHtml(dict.title) + '</span>' +
+            '<span class="burst-pill crit">' + escapeHtml(dict.blackhole) + '</span></div>' +
+            '<div class="burst-grid"><div class="burst-stat">' +
+            '<div class="burst-stat-label">' + escapeHtml(dict.loss) + '</div>' +
+            '<div class="burst-stat-val crit">100.0%</div>' +
+            '<div class="burst-stat-sub">0/' + rm.sample_count + ' ' + escapeHtml(dict.probes) + '</div>' +
+            '</div></div>';
+          return;
+        }
+
+        var lossPct = typeof rm.packet_loss_pct === 'number' ? rm.packet_loss_pct : 0;
+        var jitterMs = typeof rm.jitter_ms === 'number' ? rm.jitter_ms : 0;
+        var avgMs = typeof rm.avg_rtt_ms === 'number' ? rm.avg_rtt_ms : null;
+        var upwardMs = typeof rm.upward_spread_ms === 'number' ? rm.upward_spread_ms : 0;
+        var isUnstable = lossPct >= 5.0 || jitterMs >= 30.0 || upwardMs >= 75;
+
+        var glamTier = avgMs === null ? '—'
+          : avgMs <= 40 ? 'GLAM P25 ≤40ms'
+          : avgMs <= 74 ? 'GLAM P50 ≤74ms'
+          : avgMs <= 161 ? 'GLAM P75 ≤161ms'
+          : 'GLAM >P75';
+        var rttSub = (rm.min_rtt_ms != null && rm.max_rtt_ms != null)
+          ? ('min ' + rm.min_rtt_ms + 'ms · max ' + rm.max_rtt_ms + 'ms · ' + glamTier)
+          : glamTier;
+
+        panel.innerHTML =
+          '<div class="burst-header"><span>' + escapeHtml(dict.title) + '</span>' +
+          '<span class="burst-pill ' + (isUnstable ? 'warn' : 'ok') + '">' +
+          escapeHtml(isUnstable ? dict.unstable : dict.stable) + '</span></div>' +
+          '<div class="burst-grid">' +
+            '<div class="burst-stat"><div class="burst-stat-label">' + escapeHtml(dict.avgRtt) + '</div>' +
+              '<div class="burst-stat-val ' + (avgMs !== null && avgMs <= 74 ? 'ok' : (avgMs !== null && avgMs <= 250 ? 'warn' : 'crit')) + '">' +
+              (avgMs !== null ? avgMs.toFixed(1) + ' ms' : '—') + '</div>' +
+              '<div class="burst-stat-sub">' + escapeHtml(rttSub) + '</div></div>' +
+            '<div class="burst-stat"><div class="burst-stat-label">' + escapeHtml(dict.jitter) + '</div>' +
+              '<div class="burst-stat-val ' + (jitterMs >= 30 ? 'crit' : (jitterMs >= 15 ? 'warn' : 'ok')) + '">' +
+              jitterMs.toFixed(1) + ' ms</div>' +
+              '<div class="burst-stat-sub">' + escapeHtml(dict.jitterCap) + '</div></div>' +
+            '<div class="burst-stat"><div class="burst-stat-label">' + escapeHtml(dict.loss) + '</div>' +
+              '<div class="burst-stat-val ' + (lossPct >= 5 ? 'crit' : (lossPct > 0 ? 'warn' : 'ok')) + '">' +
+              lossPct.toFixed(1) + '%</div>' +
+              '<div class="burst-stat-sub">' + rm.success_count + '/' + rm.sample_count + ' ' + escapeHtml(dict.probes) + '</div></div>' +
+            '<div class="burst-stat"><div class="burst-stat-label">' + escapeHtml(dict.spread) + '</div>' +
+              '<div class="burst-stat-val ' + (upwardMs >= 75 ? 'warn' : 'ok') + '">+' +
+              upwardMs + ' ms</div>' +
+              '<div class="burst-stat-sub">' + escapeHtml(dict.bloatCap) + '</div></div>' +
+          '</div>';
+      }
+
+      function detectInitialLang() {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var q = params.get('lang');
+          if (q === 'en' || q === 'vi') return q;
+        } catch (_) {}
+        try {
+          var saved = localStorage.getItem('transvina_ipv6_lang');
+          if (saved === 'en' || saved === 'vi') return saved;
+        } catch (_) {}
+        return 'vi';
+      }
+
+      var currentLang = detectInitialLang();
+      var tr = function (key) {
+        return (I18N[currentLang] && I18N[currentLang][key]) || I18N.vi[key] || key;
+      };
+
+      // ── Live Client & WAN Telemetry State (/api/whoami) ────────────────────
+      var liveConnState = {
+        loaded: false,
+        ipFamily: 'ipv4',
+        clientIp: '—',
+        vantageIpv6Ready: true,
+        ipv4Addr: null,
+        ipv6Addr: null,
+        asn: null,
+        bgpPrefix: null,
+        country: null,
+        org: null,
+        isp: null,
+        ptr: null,
+        tlsVersion: null,
+        httpProto: null,
+        protocol: 'http',
+        alpn: '',
+        edgePop: 'Viettel IDC · HAN'
+      };
+
+      function detectNavAlpn() {
+        try {
+          if (window.performance && performance.getEntriesByType) {
+            var nav = performance.getEntriesByType('navigation')[0];
+            if (nav && nav.nextHopProtocol) return nav.nextHopProtocol;
+          }
+        } catch (_) {}
+        return '';
+      }
+
+      function fetchJsonWithTimeout(url, timeoutMs) {
+        var ctrl = new AbortController();
+        var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
+        return fetch(url, { cache: 'no-store', signal: ctrl.signal })
+          .then(function (res) {
+            clearTimeout(timer);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .catch(function (err) {
+            clearTimeout(timer);
+            throw err;
+          });
+      }
+
+      function isLoopbackLiteral(ip) {
+        return ip === '127.0.0.1' || ip === '::1';
+      }
+
+      function renderLiveConnectionCard() {
+        if (!liveConnState.loaded) return;
+
+        if (currentScenarioKey === 'live_probe') {
+          var famEl = $('conn-fam');
+          var fam = (liveConnState.ipFamily === 'ipv6' && liveConnState.vantageIpv6Ready) ? 'ipv6' : 'ipv4';
+          famEl.textContent = fam.toUpperCase();
+          famEl.className = 'fam-tag ' + (fam === 'ipv6' ? 'v6' : 'v4');
+
+          var badgeNote = $('conn-badge-note');
+          if (badgeNote) {
+            badgeNote.textContent = isLocalDev ? tr('conn_badge_wan_suffix') : tr('conn_badge_suffix');
+          }
+        }
+
+        var v4Display = liveConnState.ipv4Addr || (
+          liveConnState.ipFamily === 'ipv4' && !isLoopbackLiteral(liveConnState.clientIp)
+            ? liveConnState.clientIp
+            : '—'
+        );
+        var v6Display = liveConnState.ipv6Addr || (
+          liveConnState.ipFamily === 'ipv6' && !isLoopbackLiteral(liveConnState.clientIp)
+            ? liveConnState.clientIp
+            : '—'
+        );
+
+        $('c-ipv4').textContent = v4Display;
+        $('c-ipv6').textContent = v6Display;
+        $('c-asn').textContent = liveConnState.asn || '—';
+        $('c-org').textContent = liveConnState.org || '—';
+        $('c-isp').textContent = liveConnState.isp || '—';
+        $('c-loc').textContent = liveConnState.country || '—';
+        $('c-coords').textContent = liveConnState.bgpPrefix || '—';
+        $('c-ptr').textContent = liveConnState.ptr || '—';
+        $('c-pop').textContent = liveConnState.edgePop || 'Viettel IDC · HAN';
+
+        if (v4Display !== '—' && v6Display !== '—') {
+          $('c-conntype').textContent = 'Dual-Stack (IPv4 + IPv6)';
+        } else if (v4Display !== '—' && v6Display === '—') {
+          $('c-conntype').textContent = currentLang === 'vi'
+            ? 'Chỉ IPv4 (Không có tuyến IPv6)'
+            : 'IPv4-Only (No IPv6 Route)';
+        } else if (v6Display !== '—' && v4Display === '—') {
+          $('c-conntype').textContent = 'Native IPv6-Only';
+        } else {
+          $('c-conntype').textContent = currentLang === 'vi'
+            ? 'Ngoại tuyến / Loopback'
+            : 'Offline / Loopback';
+        }
+
+        var isHttps = window.location.protocol === 'https:' ||
+          (!isLocalDev && liveConnState.protocol === 'https');
+        var tlsVer = liveConnState.tlsVersion || 'TLS 1.3';
+        $('c-tls').innerHTML = isHttps
+          ? '<span class="badge">' + escapeHtml(tlsVer) + '</span><span class="badge">HTTPS</span>'
+          : '<span class="badge">Local HTTP · WAN Egress</span>';
+
+        var alpn = (liveConnState.alpn || detectNavAlpn() || '').toLowerCase();
+        if (alpn === 'h3' || alpn.indexOf('h3-') === 0) {
+          $('c-proto').innerHTML = '<span class="badge">HTTP/3</span><span class="badge">ALPN: ' + escapeHtml(alpn) + '</span>';
+        } else if (alpn === 'h2') {
+          $('c-proto').innerHTML = '<span class="badge">HTTP/2</span><span class="badge">ALPN: h2</span>';
+        } else if (alpn) {
+          $('c-proto').innerHTML = '<span class="badge">' + escapeHtml(alpn.toUpperCase()) + '</span>';
+        } else if (liveConnState.httpProto) {
+          $('c-proto').innerHTML = '<span class="badge">' + escapeHtml(liveConnState.httpProto) + '</span>';
+        } else {
+          $('c-proto').innerHTML = '<span class="badge">' + (isHttps ? 'HTTPS' : 'HTTP/1.1') + '</span>';
+        }
+      }
+
+      function loadWhoami() {
+        var whoamiUrl = isLocalDev ? '/api/whoami?wan=1' : '/api/whoami';
+        return fetchJsonWithTimeout(whoamiUrl, 5000)
+          .then(function (data) {
+            liveConnState.loaded = true;
+            liveConnState.ipFamily = data.ip_family || 'ipv4';
+            liveConnState.clientIp = data.client_ip || '—';
+            liveConnState.vantageIpv6Ready = data.vantage_ipv6_ready !== false;
+            liveConnState.ipv4Addr = data.ipv4_egress || (
+              data.ip_family === 'ipv4' && !isLoopbackLiteral(data.client_ip) ? data.client_ip : null
+            );
+            liveConnState.ipv6Addr = data.ipv6_egress || (
+              data.ip_family === 'ipv6' && !isLoopbackLiteral(data.client_ip) ? data.client_ip : null
+            );
+            liveConnState.asn = data.asn || null;
+            liveConnState.bgpPrefix = data.bgp_prefix || null;
+            liveConnState.country = data.country || null;
+            liveConnState.org = data.org || null;
+            liveConnState.isp = data.isp || null;
+            liveConnState.ptr = data.ptr || null;
+            liveConnState.tlsVersion = data.tls_version || null;
+            liveConnState.httpProto = data.http_proto || null;
+            liveConnState.protocol = data.protocol || 'http';
+            liveConnState.alpn = data.alpn || detectNavAlpn();
+            liveConnState.edgePop = data.edge_pop || 'Viettel IDC · HAN';
+
+            // On production dual-stack deployments, also resolve split-stack IPv4 & IPv6 addresses
+            if (hasSplitSubdomains) {
+              return Promise.all([
+                fetchJsonWithTimeout(endpointForFamily('ipv4', '/api/whoami'), 3000).catch(function () { return null; }),
+                fetchJsonWithTimeout(endpointForFamily('ipv6', '/api/whoami'), 3000).catch(function () { return null; })
+              ]).then(function (pair) {
+                if (pair[0] && pair[0].ip_family === 'ipv4') {
+                  liveConnState.ipv4Addr = pair[0].client_ip;
+                }
+                if (pair[1] && pair[1].ip_family === 'ipv6') {
+                  liveConnState.ipv6Addr = pair[1].client_ip;
+                  liveConnState.vantageIpv6Ready = true;
+                } else if (!pair[1]) {
+                  liveConnState.vantageIpv6Ready = false;
+                }
+              });
+            }
+          })
+          .catch(function () {
+            liveConnState.loaded = true;
+          })
+          .then(function () {
+            renderLiveConnectionCard();
+          });
+      }
+
+      // ── 1. Happy Eyeballs v3 Race (Live /api/ping + /api/wan-ping + Presets) ──
+      var SCENARIOS = {
+        viettel_dual: {
+          connected: 'ipv6',
+          sample: function () {
+            var v4 = {
+              reachable: true, trapMs: 0,
+              dnsMs: jitterRand(9, 2), tcpMs: jitterRand(11, 2), tlsMs: jitterRand(14, 2),
+              ttfbMs: jitterRand(10, 2), dlMs: jitterRand(5, 1)
+            };
+            v4.totalMs = v4.dnsMs + v4.tcpMs + v4.tlsMs + v4.ttfbMs + v4.dlMs;
+
+            var v6 = {
+              reachable: true, trapMs: 0,
+              dnsMs: jitterRand(6, 1), tcpMs: jitterRand(7, 1), tlsMs: jitterRand(10, 2),
+              ttfbMs: jitterRand(7, 1), dlMs: jitterRand(4, 1)
+            };
+            v6.totalMs = v6.dnsMs + v6.tcpMs + v6.tlsMs + v6.ttfbMs + v6.dlMs;
+            return { v4: v4, v6: v6 };
+          },
+          qualityBase: {
+            ipv4: { ok: true, rtt: 11, spread: 2.5, lossProb: 0.0 },
+            ipv6: { ok: true, rtt: 6, spread: 1.6, lossProb: 0.0 }
+          }
+        },
+        quic_trap: {
+          connected: 'ipv4',
+          sample: function () {
+            var trap = currentThresholdMs();
+            var v4 = {
+              reachable: true, trapMs: 0,
+              dnsMs: jitterRand(8, 2), tcpMs: jitterRand(11, 2), tlsMs: jitterRand(14, 2),
+              ttfbMs: jitterRand(10, 2), dlMs: jitterRand(5, 1)
+            };
+            v4.totalMs = v4.dnsMs + v4.tcpMs + v4.tlsMs + v4.ttfbMs + v4.dlMs;
+
+            var v6 = {
+              reachable: true, trapMs: trap,
+              dnsMs: jitterRand(6, 1), tcpMs: jitterRand(14, 3), tlsMs: jitterRand(18, 3),
+              ttfbMs: jitterRand(12, 2), dlMs: jitterRand(5, 1)
+            };
+            v6.totalMs = v6.dnsMs + v6.trapMs + v6.tcpMs + v6.tlsMs + v6.ttfbMs + v6.dlMs;
+            return { v4: v4, v6: v6 };
+          },
+          qualityBase: {
+            ipv4: { ok: true, rtt: 12, spread: 2.8, lossProb: 0.0 },
+            ipv6: { ok: true, rtt: 48, spread: 19.0, lossProb: 0.16 }
+          }
+        },
+        ipv4_legacy: {
+          connected: 'ipv4',
+          sample: function () {
+            var v4 = {
+              reachable: true, trapMs: 0,
+              dnsMs: jitterRand(9, 2), tcpMs: jitterRand(12, 2), tlsMs: jitterRand(15, 2),
+              ttfbMs: jitterRand(11, 2), dlMs: jitterRand(5, 1)
+            };
+            v4.totalMs = v4.dnsMs + v4.tcpMs + v4.tlsMs + v4.ttfbMs + v4.dlMs;
+            var v6 = { reachable: false, trapMs: 0, dnsMs: 0, tcpMs: 0, tlsMs: 0, ttfbMs: 0, dlMs: 0, totalMs: 0 };
+            return { v4: v4, v6: v6 };
+          },
+          qualityBase: {
+            ipv4: { ok: true, rtt: 14, spread: 3.2, lossProb: 0.0 },
+            ipv6: { ok: false, rtt: 0, spread: 0, lossProb: 1.0 }
+          }
+        }
+      };
+
+      var currentScenarioKey = 'live_probe';
+      var lastRaceResult = null;
+      var raceTimers = [];
+
+      function clearRaceTimers() {
+        raceTimers.forEach(function (t) { clearTimeout(t); });
+        raceTimers = [];
+      }
+
+      // Measures a real /api/ping request and extracts PerformanceResourceTiming phases
+      function probeLivePingLeg(url, timeoutMs) {
+        var sep = url.indexOf('?') === -1 ? '?' : '&';
+        var fullUrl = url + sep + '_=' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        var absTarget = fullUrl.indexOf('http') === 0 ? fullUrl : (window.location.origin + fullUrl);
+
+        var ctrl = new AbortController();
+        var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 2500);
+        var t0 = performance.now();
+
+        return fetch(fullUrl, { cache: 'no-store', signal: ctrl.signal })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function () {
+            clearTimeout(timer);
+            var wallMs = Math.max(1, Math.round(performance.now() - t0));
+            var dnsMs = 0, tcpMs = 0, tlsMs = 0, ttfbMs = 0, dlMs = 0;
+
+            if (window.performance && performance.getEntriesByName) {
+              var entries = performance.getEntriesByName(absTarget);
+              var entry = entries[entries.length - 1];
+              if (entry) {
+                if (entry.nextHopProtocol && !liveConnState.alpn) {
+                  liveConnState.alpn = entry.nextHopProtocol;
+                }
+                dnsMs = round(entry.domainLookupEnd - entry.domainLookupStart);
+                if (entry.secureConnectionStart > 0 && entry.connectEnd >= entry.secureConnectionStart) {
+                  tcpMs = round(entry.secureConnectionStart - entry.connectStart);
+                  tlsMs = round(entry.connectEnd - entry.secureConnectionStart);
+                } else {
+                  tcpMs = round(entry.connectEnd - entry.connectStart);
+                }
+                ttfbMs = round(entry.responseStart - entry.requestStart);
+                dlMs = round(entry.responseEnd - entry.responseStart);
+              }
+            }
+
+            var sum = dnsMs + tcpMs + tlsMs + ttfbMs + dlMs;
+            if (sum <= 0) {
+              ttfbMs = Math.max(1, wallMs - 1);
+              dlMs = wallMs > 1 ? 1 : 0;
+              sum = ttfbMs + dlMs;
+            }
+
+            return {
+              reachable: true,
+              trapMs: 0,
+              dnsMs: dnsMs,
+              tcpMs: tcpMs,
+              tlsMs: tlsMs,
+              ttfbMs: ttfbMs,
+              dlMs: dlMs,
+              totalMs: sum,
+              rawRttMs: wallMs
+            };
+          })
+          .catch(function () {
+            clearTimeout(timer);
+            return {
+              reachable: false,
+              trapMs: 0,
+              dnsMs: 0,
+              tcpMs: 0,
+              tlsMs: 0,
+              ttfbMs: 0,
+              dlMs: 0,
+              totalMs: 0,
+              rawRttMs: null
+            };
+          });
+      }
+
+      function phasesOf(leg) {
+        var list = [{ cls: 'dns', label: 'DNS', ms: leg.dnsMs }];
+        if (leg.trapMs > 0) list.push({ cls: 'trap', label: 'QUIC TRAP', ms: leg.trapMs });
+        list.push(
+          { cls: 'tcp', label: 'TCP', ms: leg.tcpMs },
+          { cls: 'tls', label: 'TLS', ms: leg.tlsMs },
+          { cls: 'ttfb', label: 'TTFB', ms: leg.ttfbMs },
+          { cls: 'dl', label: 'DL', ms: leg.dlMs }
+        );
+        return list;
+      }
+
+      function renderLeg(fam, leg, maxMs) {
+        var bar = $('bar-' + fam);
+        if (!bar) return;
+        var phases = phasesOf(leg).filter(function (p) { return p.ms > 0; });
+        var realTotal = phases.reduce(function (a, p) { return a + p.ms; }, 0) || leg.totalMs || 1;
+        var animTotal = Math.min(1300, Math.max(420, realTotal * 4.5));
+
+        bar.innerHTML = '';
+        var els = phases.map(function (p) {
+          var el = document.createElement('span');
+          el.className = 'seg ' + p.cls;
+          el.style.width = '0%';
+          el.style.transitionDuration = '0ms';
+          el.title = p.label + ': ' + p.ms + ' ms';
+          el.innerHTML = '<span class="seg-lbl">' + p.label + ' ' + p.ms + 'ms</span>';
+          bar.appendChild(el);
+          return el;
+        });
+
+        var i = 0;
+        function step() {
+          if (i >= phases.length) return;
+          var p = phases[i];
+          var el = els[i];
+          var dur = Math.max(80, (p.ms / realTotal) * animTotal);
+          var targetPct = maxMs > 0 ? (p.ms / maxMs) * 100 : (p.ms / realTotal) * 100;
+          requestAnimationFrame(function () {
+            el.style.transitionDuration = dur + 'ms';
+            el.style.width = targetPct.toFixed(2) + '%';
+          });
+          i++;
+          raceTimers.push(setTimeout(step, dur));
+        }
+        step();
+      }
+
+      function paintLane(fam, leg, maxMs, isWinner, isConnected) {
+        var lane = $('lane-' + fam);
+        var bar = $('bar-' + fam);
+        var unreach = $('unreach-' + fam);
+        var ms = $('ms-' + fam);
+        var status = $('status-' + fam);
+
+        if (!leg.reachable) {
+          lane.classList.add('dim');
+          bar.style.width = '0%';
+          bar.innerHTML = '';
+          unreach.hidden = false;
+          ms.textContent = '—';
+          status.innerHTML = '<span style="color:var(--mut)">–</span>';
+          status.title = fam === 'ipv6' ? tr('no_v6_route') : tr('no_response');
+          return;
+        }
+
+        lane.classList.remove('dim');
+        unreach.hidden = true;
+        ms.textContent = leg.totalMs + ' ms';
+        bar.style.width = '100%';
+        renderLeg(fam, leg, maxMs);
+
+        if (isWinner) {
+          status.textContent = '🏆';
+          status.title = currentLang === 'vi' ? 'Nhanh nhất / Thắng cuộc Happy Eyeballs' : 'Fastest / Happy Eyeballs Winner';
+        } else if (isConnected) {
+          status.innerHTML = '<span style="color:var(--' + (fam === 'ipv6' ? 'cy' : 'am') + ')">✓</span>';
+          status.title = currentLang === 'vi' ? 'Trình duyệt kết nối qua giao thức này' : 'Browser connected over this family';
+        } else {
+          status.innerHTML = leg.trapMs > 0 ? '<span class="rd">!</span>' : '';
+          status.title = leg.trapMs > 0 ? leg.trapMs + 'ms QUIC Trap' : '';
+        }
+      }
+
+      function updateConnectionCardForScenario(sc) {
+        var famEl = $('conn-fam');
+        famEl.textContent = sc.connected.toUpperCase();
+        famEl.className = 'fam-tag ' + (sc.connected === 'ipv6' ? 'v6' : 'v4');
+
+        var badgeNote = $('conn-badge-note');
+        if (badgeNote) {
+          badgeNote.textContent = tr('conn_badge_sim');
+        }
+      }
+
+      function renderVerdict(v4, v6, scKey, connectedFam) {
+        var el = $('verdict');
+        var headStart = profileStaggerMs(currentProfile);
+        var profLabel = profileDisplayName(currentProfile);
+        el.className = 'verdict';
+
+        if (scKey === 'quic_trap') {
+          el.classList.add('warn');
+          if (currentLang === 'vi') {
+            el.innerHTML =
+              '<b>Phát hiện Bẫy QUIC (+' + v6.trapMs + ' ms độ trễ phạt):</b> Lưu lượng IPv6 UDP/443 bị rơi ngầm khiến bộ đếm ' + profLabel + '/HEv3 <b>' + v6.trapMs + ' ms</b> hết hạn trước khi dự phòng về <b class="am">IPv4</b> (' + v4.totalMs + ' ms), trong khi IPv6 hoàn tất muộn ở <b>' + v6.totalMs + ' ms</b>. Cần kiểm tra quy tắc tường lửa UDP/443 &amp; ICMPv6 PMTUD.';
+          } else {
+            el.innerHTML =
+              '<b>QUIC Trap Detected (+' + v6.trapMs + ' ms penalty):</b> IPv6 UDP/443 silently blackholed until the ' + profLabel + '/HEv3 <b>' + v6.trapMs + ' ms</b> fallback timer expired, forcing fallback to <b class="am">IPv4</b> (' + v4.totalMs + ' ms) while IPv6 completed late at <b>' + v6.totalMs + ' ms</b>. Inspect edge firewall rules for UDP/443 &amp; ICMPv6 PMTUD.';
+          }
+          return;
+        }
+
+        if (!v6.reachable && v4.reachable) {
+          el.classList.add('warn');
+          if (currentLang === 'vi') {
+            el.innerHTML =
+              'Kết nối thực tế qua <b class="am">IPv4</b> (<b>' + v4.totalMs + ' ms</b>). Không có định tuyến <b class="cy">IPv6</b> trên kết nối mạng hiện tại — Happy Eyeballs tự động dùng IPv4 (RFC 8305). Khuyến nghị kích hoạt Dual-Stack để đáp ứng lộ trình IPv6 Việt Nam 2026–2030.';
+          } else {
+            el.innerHTML =
+              'Connected over <b class="am">IPv4</b> (<b>' + v4.totalMs + ' ms</b>). No outbound <b class="cy">IPv6</b> route was detected on your current network — Happy Eyeballs falls back cleanly to IPv4 (RFC 8305). Enable dual-stack to meet the 2026–2030 Vietnamese mandate.';
+          }
+          return;
+        }
+
+        if (v6.reachable && !v4.reachable) {
+          if (currentLang === 'vi') {
+            el.innerHTML =
+              'Bạn kết nối thuần <b class="win cy">IPv6</b> trong <b>' + v6.totalMs + ' ms</b> (không cần nhánh IPv4). Hạ tầng sẵn sàng cho mạng thuần IPv6 giai đoạn 2026–2030.';
+          } else {
+            el.innerHTML =
+              'You connected over native <b class="win cy">IPv6</b> in <b>' + v6.totalMs + ' ms</b> (IPv4 lane unused). Fully ready for 2026–2030 IPv6-only networks.';
+          }
+          return;
+        }
+
+        if (!v6.reachable && !v4.reachable) {
+          el.classList.add('fail');
+          el.textContent = currentLang === 'vi'
+            ? 'Không thể đo kết nối WAN trên cả IPv4 và IPv6.'
+            : 'Unable to reach live probe targets over either IPv4 or IPv6.';
+          return;
+        }
+
+        var diff = Math.abs(v4.totalMs - v6.totalMs);
+        var faster = v6.totalMs <= v4.totalMs ? 'IPv6' : 'IPv4';
+        var activeMs = connectedFam === 'ipv6' ? v6.totalMs : v4.totalMs;
+        if (currentLang === 'vi') {
+          el.innerHTML =
+            'Kết nối ưu tiên <b class="win ' + (connectedFam === 'ipv6' ? 'cy' : 'am') + '">' + connectedFam.toUpperCase() + '</b> trong <b>' + activeMs + ' ms</b>. ' +
+            '<b>' + faster + '</b> nhanh hơn <b>' + diff + ' ms</b>, đồng thời Happy Eyeballs (' + profLabel + ') ưu tiên IPv6 trước <b>' + headStart + ' ms</b> — đường truyền hoạt động tốt trên cả <b class="am">IPv4</b> và <b class="cy">IPv6</b>.';
+        } else {
+          el.innerHTML =
+            'Connected via <b class="win ' + (connectedFam === 'ipv6' ? 'cy' : 'am') + '">' + connectedFam.toUpperCase() + '</b> in <b>' + activeMs + ' ms</b>. ' +
+            '<b>' + faster + '</b> was <b>' + diff + ' ms</b> faster, and Happy Eyeballs (' + profLabel + ') grants IPv6 a <b>' + headStart + ' ms</b> head-start — you have healthy dual-stack <b class="am">IPv4</b> and <b class="cy">IPv6</b>.';
+        }
+      }
+
+      function finishRacePaint(v4, v6, scKey, connectedFam) {
+        var headStart = currentThresholdMs();
+        lastRaceResult = { v4: v4, v6: v6, scKey: scKey, connected: connectedFam };
+        var maxMs = Math.max(v4.reachable ? v4.totalMs : 0, v6.reachable ? v6.totalMs : 0) * 1.12;
+        var winner = null;
+        if (v4.reachable && v6.reachable) {
+          winner = (v4.totalMs + headStart) < v6.totalMs ? 'ipv4' : 'ipv6';
+        } else if (v4.reachable) {
+          winner = 'ipv4';
+        } else if (v6.reachable) {
+          winner = 'ipv6';
+        }
+        paintLane('ipv4', v4, maxMs, winner === 'ipv4', connectedFam === 'ipv4');
+        paintLane('ipv6', v6, maxMs, winner === 'ipv6', connectedFam === 'ipv6');
+        renderVerdict(v4, v6, scKey, connectedFam);
+        $('run-again').disabled = false;
+      }
+
+      function runRace(refreshWhoamiFirst) {
+        clearRaceTimers();
+        var btn = $('run-again');
+        btn.disabled = true;
+        $('verdict').className = 'verdict';
+        $('verdict').textContent = tr('racing_now');
+
+        ['ipv4', 'ipv6'].forEach(function (f) {
+          $('bar-' + f).style.width = '0%';
+          $('bar-' + f).innerHTML = '';
+          $('unreach-' + f).hidden = true;
+          $('ms-' + f).textContent = '…';
+          $('status-' + f).textContent = '';
+        });
+
+        if (currentScenarioKey === 'live_probe') {
+          var unreachLeg = {
+            reachable: false, trapMs: 0, dnsMs: 0, tcpMs: 0, tlsMs: 0, ttfbMs: 0, dlMs: 0, totalMs: 0, rawRttMs: null
+          };
+
+          var whoamiStep = refreshWhoamiFirst ? loadWhoami() : Promise.resolve();
+          whoamiStep.then(function () {
+            renderLiveConnectionCard();
+
+            if (hasSplitSubdomains) {
+              Promise.all([
+                probeLivePingLeg(endpointForFamily('ipv4', '/api/ping'), 2500),
+                probeLivePingLeg(endpointForFamily('ipv6', '/api/ping'), 2500)
+              ]).then(function (pair) {
+                liveConnState.vantageIpv6Ready = pair[1].reachable;
+                var connected = (liveConnState.ipFamily === 'ipv6' && pair[1].reachable) ? 'ipv6' : 'ipv4';
+                renderLiveConnectionCard();
+                finishRacePaint(pair[0], pair[1], 'live_probe', connected);
+              });
+            } else {
+              fetchJsonWithTimeout('/api/wan-ping', 1800)
+                .then(function (w) {
+                  var makeWanLeg = function (ms) {
+                    if (typeof ms !== 'number') return unreachLeg;
+                    return {
+                      reachable: true,
+                      trapMs: 0,
+                      dnsMs: 0,
+                      tcpMs: ms,
+                      tlsMs: 0,
+                      ttfbMs: 0,
+                      dlMs: 0,
+                      totalMs: ms,
+                      rawRttMs: ms
+                    };
+                  };
+                  var v4Leg = makeWanLeg(w.ipv4_rtt_ms);
+                  var v6Leg = makeWanLeg(w.ipv6_rtt_ms);
+                  liveConnState.vantageIpv6Ready = v6Leg.reachable;
+                  if (!v6Leg.reachable) {
+                    liveConnState.ipv6Addr = null;
+                    liveConnState.ipFamily = 'ipv4';
+                  }
+                  var headStart = currentThresholdMs();
+                  var connected = v6Leg.reachable && (!v4Leg.reachable || v6Leg.totalMs <= v4Leg.totalMs + headStart)
+                    ? 'ipv6'
+                    : 'ipv4';
+                  renderLiveConnectionCard();
+                  finishRacePaint(v4Leg, v6Leg, 'live_probe', connected);
+                })
+                .catch(function () {
+                  finishRacePaint(unreachLeg, unreachLeg, 'live_probe', 'ipv4');
+                });
+            }
+          });
+          return;
+        }
+
+        // Simulated educational scenario replay
+        var sc = SCENARIOS[currentScenarioKey];
+        updateConnectionCardForScenario(sc);
+        raceTimers.push(setTimeout(function () {
+          var res = sc.sample();
+          finishRacePaint(res.v4, res.v6, currentScenarioKey, sc.connected);
+        }, 200));
+      }
+
+      // ── 2. Live .vn Enterprise Domain Auditor (POST /api/audit) ────────────
+      var lastAuditReport = null;
+      var activeAuditCtrl = null;
+      var auditElapsedTimer = null;
+      var auditSeq = 0;
+
+      function sanitizeDomain(raw) {
+        var s = (raw || '').trim().toLowerCase();
+        s = s.replace(/^https?:\/\//, '');
+        s = s.split('/')[0].split('?')[0].split('#')[0];
+        s = s.replace(/\.$/, '');
+        return s || 'viettel.vn';
+      }
+
+      function formatSingleRouteLeg(prefix, leg, lang, isVantageV4Only) {
+        if (!leg) return null;
+        var skippedTxt = lang === 'vi' ? 'bỏ qua L7' : 'L7 skipped';
+        var label = '';
+        if (leg.edge_pop) {
+          label = leg.edge_pop + (typeof leg.rtt_ms === 'number' ? (' ' + leg.rtt_ms + 'ms') : '');
+          if (leg.asn) label += ' · ' + leg.asn;
+        } else if (leg.hub_label) {
+          label = leg.hub_label;
+          if (typeof leg.rtt_ms === 'number' && !/\d+\s*ms\b/.test(label)) {
+            label += ' (' + leg.rtt_ms + 'ms)';
+          }
+          if (leg.asn && label.indexOf(leg.asn) === -1) {
+            label += ' · ' + leg.asn;
+          }
+        } else if (leg.asn) {
+          label = leg.asn;
+          if (typeof leg.rtt_ms === 'number') {
+            label += ' (' + leg.rtt_ms + 'ms)';
+          } else if (prefix === 'v6' && isVantageV4Only) {
+            label += ' (' + skippedTxt + ')';
+          }
+        } else if (typeof leg.rtt_ms === 'number') {
+          label = leg.rtt_ms + 'ms';
+        }
+        return label ? (prefix + ': ' + label) : null;
+      }
+
+      function buildRouteLocalityView(dossier, isVantageV4Only) {
+        var rl = dossier && dossier.route_locality ? dossier.route_locality : null;
+        var isVnDomain = /\.vn$/i.test(String((dossier && dossier.domain) || ''));
+        if (!rl || !rl.locality || rl.locality === 'indeterminate') {
+          return {
+            kind: 'indeterminate',
+            state: 'mut',
+            isHairpinV6: false,
+            isOffshoreVn: false,
+            badge: { vi: '— Chưa xác định tuyến', en: '— Indeterminate Route' },
+            legs: { vi: '', en: '' }
+          };
+        }
+
+        var buildLegs = function (lang) {
+          var s4 = formatSingleRouteLeg('v4', rl.ipv4_leg, lang, isVantageV4Only);
+          var s6 = formatSingleRouteLeg('v6', rl.ipv6_leg, lang, isVantageV4Only);
+          if (rl.locality === 'asymmetric_overseas_ipv6' && s4 && s6) {
+            var d = typeof rl.rtt_delta_ms === 'number' && rl.rtt_delta_ms > 0
+              ? (' · Δ+' + rl.rtt_delta_ms + 'ms')
+              : '';
+            return s4 + ' → ' + s6 + d;
+          }
+          return [s4, s6].filter(Boolean).join('  |  ');
+        };
+
+        var legs = { vi: buildLegs('vi'), en: buildLegs('en') };
+        var deltaTag = (typeof rl.rtt_delta_ms === 'number' && rl.rtt_delta_ms > 0)
+          ? (' +' + rl.rtt_delta_ms + 'ms')
+          : '';
+
+        if (rl.locality === 'domestic_vietnam') {
+          return {
+            kind: rl.locality, state: 'ok', isHairpinV6: false, isOffshoreVn: false,
+            badge: { vi: '✓ Nội địa VN (VNIX / On-Shore)', en: '✓ Domestic VN (VNIX / On-Shore)' },
+            legs: legs
+          };
+        }
+        if (rl.locality === 'asymmetric_overseas_ipv6') {
+          return {
+            kind: rl.locality, state: 'warn', isHairpinV6: true, isOffshoreVn: false,
+            badge: {
+              vi: '⚠ IPv6 vòng quốc tế (HKG/SIN' + deltaTag + ')',
+              en: '⚠ IPv6 Overseas Hairpin (HKG/SIN' + deltaTag + ')'
+            },
+            legs: legs
+          };
+        }
+        if (rl.locality === 'asymmetric_overseas_ipv4') {
+          return {
+            kind: rl.locality, state: 'ok', isHairpinV6: false, isOffshoreVn: false,
+            badge: { vi: '✓ IPv6 Nội địa VN (IPv4 Quốc tế)', en: '✓ IPv6 Domestic VN (IPv4 Overseas)' },
+            legs: legs
+          };
+        }
+        if (rl.locality === 'overseas_regional') {
+          return {
+            kind: rl.locality,
+            state: isVnDomain ? 'warn' : 'ok',
+            isHairpinV6: false,
+            isOffshoreVn: isVnDomain,
+            badge: isVnDomain
+              ? { vi: '⚠ Đặt ngoài VN (.vn tại HKG/SIN)', en: '⚠ Off-Shore .vn Hub (HKG/SIN)' }
+              : { vi: '✓ Trạm Châu Á (HKG/SIN)', en: '✓ Regional Asia Hub (HKG/SIN)' },
+            legs: legs
+          };
+        }
+        return {
+          kind: rl.locality,
+          state: isVnDomain ? 'warn' : 'ok',
+          isHairpinV6: false,
+          isOffshoreVn: isVnDomain,
+          badge: isVnDomain
+            ? { vi: '⚠ Đặt liên lục địa (.vn tại US/EU)', en: '⚠ Off-Shore .vn Long-Haul (US/EU)' }
+            : { vi: '✓ Tuyến Liên lục địa (US/EU)', en: '✓ Long-Haul Transit (US/EU)' },
+          legs: legs
+        };
+      }
+
+      function renderRouteLocalityCellHtml(vm) {
+        var rv = (vm && vm.route_view) ? vm.route_view : buildRouteLocalityView(vm, false);
+        var badgeTxt = escapeHtml(rv.badge[currentLang] || rv.badge.vi);
+        var legsTxt = escapeHtml(rv.legs[currentLang] || rv.legs.vi);
+        var legsHtml = legsTxt ? ('<span class="mono route-legs">' + legsTxt + '</span>') : '';
+        return '<div class="route-cell-wrap">' +
+          '<span class="route-pill ' + rv.state + '">' + badgeTxt + '</span>' +
+          legsHtml +
+          '</div>';
+      }
+
+      // Maps live AuditDossier JSON from Axum into bilingual UI & SVG Waterfall model
+      function normalizeDossierToViewModel(dossier, strictChecked, profile) {
+        var thresholdMs = profileThresholdMs(profile);
+        var staggerMs = profileStaggerMs(profile);
+        var profName = profileDisplayName(profile);
+        var probeMs = typeof dossier.probe_rtt_ms === 'number' ? dossier.probe_rtt_ms : null;
+        var penaltyMs = typeof dossier.fallback_penalty_ms === 'number' ? dossier.fallback_penalty_ms : 0;
+        var verdict = String(dossier.hev3_verdict || '');
+        var vuln = String(dossier.vulnerability_status || '');
+
+        var isIpv4Only = verdict === 'ipv4_only_no_aaaa' || !dossier.web_ipv6_ready;
+        var isVantageIpv4Only =
+          verdict === 'vantage_ipv4_only' ||
+          vuln.indexOf('WARN [VANTAGE-IPV4-ONLY]') === 0 ||
+          vuln.indexOf('WARN: Vantage-Point IPv4-Only') === 0;
+        var routeView = buildRouteLocalityView(dossier, isVantageIpv4Only);
+        var isQuicTrap = verdict === 'quic_trap' || verdict === 'alt_svc_quic_trap';
+        var isBlackhole =
+          verdict === 'blackhole_timeout' ||
+          verdict === 'layer7_rejected' ||
+          (dossier.web_ipv6_ready && !dossier.web_ipv6_reachable && !isVantageIpv4Only);
+
+        var statusClass = 'ok';
+        if (vuln.indexOf('CRITICAL') === 0 || isIpv4Only || isBlackhole) {
+          statusClass = 'crit';
+        } else if (vuln.indexOf('WARN') === 0 || isVantageIpv4Only || isQuicTrap || penaltyMs > 0 || routeView.state === 'warn') {
+          statusClass = 'warn';
+        }
+
+        var effectivePenaltyMs = (isIpv4Only || isVantageIpv4Only) ? 0 : penaltyMs;
+        var ipv6RttMs = probeMs !== null ? probeMs : 0;
+        var rescueRttMs = 28;
+        if (verdict === 'quic_trap' && probeMs !== null) {
+          rescueRttMs = Math.max(1, probeMs - effectivePenaltyMs);
+        } else if (verdict === 'alt_svc_quic_trap' && probeMs !== null) {
+          rescueRttMs = Math.max(1, probeMs);
+        }
+
+        var timerBadge = profile === 'firefox'
+          ? (profName + ' ' + staggerMs + 'ms×2 / ' + thresholdMs + 'ms')
+          : (profName + ' ' + thresholdMs + 'ms');
+
+        var statusText = { vi: 'Đạt chuẩn Dual-Stack', en: 'Compliant Dual-Stack' };
+        var summary = { vi: vuln, en: vuln };
+
+        /*
+        if (isIpv4Only) {
+          statusText = { vi: 'Nghiêm trọng: Chỉ IPv4', en: 'Critical: IPv4-Only' };
+          summary = {
+            vi: 'Không tìm thấy bản ghi AAAA cho ' + dossier.domain + '. Website sẽ mất kết nối hoàn toàn trên mạng thuần IPv6 (' + vuln + ').',
+            en: vuln || ('No AAAA record found for ' + dossier.domain + '. Website drops offline on IPv6-only networks.')
+          };
+        */
+        if (isIpv4Only) {
+          var isNat64 = vuln.indexOf('NAT64') !== -1;
+          statusText = isNat64
+            ? { vi: 'Nghiêm trọng: Chỉ NAT64 (IPv4)', en: 'Critical: NAT64-Only (No Native AAAA)' }
+            : { vi: 'Nghiêm trọng: Chỉ IPv4', en: 'Critical: IPv4-Only' };
+          summary = {
+            vi: isNat64
+              ? ('Tên miền ' + dossier.domain + ' không có bản ghi AAAA IPv6 gốc — chỉ phát hiện địa chỉ biên dịch DNS64/NAT64 (64:ff9b::/96).')
+              : ('Không tìm thấy bản ghi AAAA cho ' + dossier.domain + '. Website sẽ mất kết nối hoàn toàn trên mạng thuần IPv6 (' + vuln + ').'),
+            en: vuln || ('No AAAA record found for ' + dossier.domain + '. Website drops offline on IPv6-only networks.')
+          };
+        } else if (isVantageIpv4Only) {
+          var hasH3Hint = vuln.indexOf('HTTPS alpn=h3') !== -1;
+          var h3Vi = hasH3Hint ? ' + HTTPS alpn=h3' : '';
+          var gapsVi = [];
+          if (!dossier.mx_ipv6_ready) gapsVi.push('MX thiếu AAAA');
+          if (!dossier.ns_ipv6_ready) gapsVi.push('NS thiếu AAAA');
+          if (strictChecked && !dossier.strict_glue_ready) gapsVi.push('thiếu Glue Record TLD');
+
+          statusText = {
+            vi: 'Máy trạm IPv4-Only (Đã kiểm tra DNS IPv6)',
+            en: 'Vantage IPv4-Only (DNS IPv6 Audited)'
+          };
+          summary = {
+            vi: gapsVi.length === 0
+              ? ('CẢNH BÁO [MẠNG MÁY TRẠM IPV4-ONLY]: Tất cả cổng DNS IPv6 của ' + dossier.domain + ' đều đạt chuẩn (AAAA' + h3Vi + ', MX, NS, TLD Glue), nhưng kết nối hiện tại của máy trạm không có định tuyến IPv6 ra ngoài — tạm bỏ qua đo chủ động Lớp 7 QUIC/TLS.')
+              : ('CẢNH BÁO [MẠNG MÁY TRẠM IPV4-ONLY]: ' + dossier.domain + ' có bản ghi Web AAAA' + h3Vi + ' (' + gapsVi.join('; ') + '), và máy trạm hiện không có định tuyến IPv6 ra ngoài — tạm bỏ qua đo chủ động Lớp 7.'),
+            en: vuln
+          };
+        /*
+        } else if (isBlackhole) {
+          statusText = {
+            vi: 'Lỗ đen IPv6 / Lỗi Tường lửa (+' + effectivePenaltyMs + 'ms)',
+            en: 'IPv6 Blackhole / L7 Rejected (+' + effectivePenaltyMs + 'ms)'
+          };
+          summary = {
+            vi: 'Có bản ghi AAAA nhưng kết nối Lớp 7 IPv6 bị rơi gói hoặc từ chối. Thiết bị ' + profName + ' bị phạt +' + effectivePenaltyMs + ' ms trước khi chuyển dự phòng về IPv4.',
+            en: vuln
+          };
+        */
+          } else if (isBlackhole) {
+          var isNoDefAlpn = vuln.indexOf('no-default-alpn') !== -1;
+          statusText = isNoDefAlpn
+            ? { vi: 'Khóa cứng H3 no-default-alpn', en: 'Critical: H3 no-default-alpn Lockout' }
+            : {
+                vi: 'Lỗ đen IPv6 / Lỗi Tường lửa (+' + effectivePenaltyMs + 'ms)',
+                en: 'IPv6 Blackhole / L7 Rejected (+' + effectivePenaltyMs + 'ms)'
+              };
+          summary = {
+            vi: isNoDefAlpn
+              ? ('Bản ghi DNS HTTPS của ' + dossier.domain + ' đặt alpn="h3" kèm no-default-alpn (RFC 9460 §7.1.2) nhưng cổng UDP/443 bị chặn — trình duyệt bị cấm rơi về TCP (treo thêm +2000 ms chờ NAT64 trên mạng 5G thuần IPv6).')
+              : ('Có bản ghi AAAA nhưng kết nối Lớp 7 IPv6 bị rơi gói hoặc từ chối. Thiết bị ' + profName + ' bị phạt +' + effectivePenaltyMs + ' ms trước khi chuyển dự phòng về IPv4 (treo +2000 ms trước khi tổng hợp NAT64 trên mạng di động thuần IPv6).'),
+            en: vuln
+          };
+        } else if (isQuicTrap) {
+          statusText = {
+            vi: 'Bẫy QUIC (+' + effectivePenaltyMs + 'ms độ trễ phạt)',
+            en: 'QUIC Trap (+' + effectivePenaltyMs + 'ms Penalty)'
+          };
+          summary = {
+            vi: 'Phát hiện Bẫy QUIC trên ' + dossier.domain + ': gói tin UDP/443 bị rơi ngầm khiến trình duyệt ' + profName + ' bị treo +' + effectivePenaltyMs + ' ms trước khi TCP dự phòng cứu kết nối.',
+            en: vuln
+          };
+        } else if (verdict === 'slow_quic_after_stagger') {
+          statusText = {
+            vi: 'QUIC Trễ Ngưỡng ' + staggerMs + 'ms (' + ipv6RttMs + 'ms · 0ms phạt)',
+            en: 'QUIC Above ' + staggerMs + 'ms Stagger (' + ipv6RttMs + 'ms · 0ms penalty)'
+          };
+          summary = {
+            vi: 'IPv6 QUIC thắng cuộc ở ' + ipv6RttMs + ' ms (0 ms phạt), nhưng vượt bộ đếm ' + staggerMs + ' ms của ' + profName + ' làm sinh 1 kết nối dự phòng bị hủy.',
+            en: vuln
+          };
+        } else if (!dossier.mx_ipv6_ready) {
+          statusText = { vi: 'Cảnh báo: Thiếu IPv6 Mail MX', en: 'Warn: Missing MX IPv6' };
+          summary = {
+            vi: 'Web IPv6 hoạt động ổn định (' + ipv6RttMs + ' ms, 0 ms phạt), nhưng máy chủ thư điện tử (MX) chưa có bản ghi IPv6 AAAA.',
+            en: vuln
+          };
+        } else if (strictChecked && !dossier.strict_glue_ready) {
+          statusText = { vi: 'Thiếu Glue Record TLD', en: 'Missing Parent TLD Glue' };
+          summary = {
+            vi: 'Web IPv6 hoạt động (' + ipv6RttMs + ' ms, 0 ms phạt) nhưng thiếu bản ghi Glue IPv6 tại máy chủ quản lý TLD.',
+            en: vuln
+          };
+        } else if (routeView.isHairpinV6) {
+          statusText = {
+            vi: 'Cảnh báo: IPv6 vòng quốc tế (HKG/SIN)',
+            en: 'Warn: Asymmetric IPv6 Overseas Hairpin'
+          };
+          summary = {
+            vi: 'Định tuyến bất đối xứng trên ' + dossier.domain + ': IPv4 đi nội địa Việt Nam nhưng IPv6 bị vòng qua trạm quốc tế (' + routeView.legs.vi + '), làm tăng độ trễ và rủi ro sự cố cáp biển.',
+            en: vuln
+          };
+        } else if (routeView.isOffshoreVn) {
+          statusText = {
+            vi: 'Cảnh báo: Hạ tầng .vn đặt tại nước ngoài',
+            en: 'Warn: Off-Shore .vn Hosting (HKG/SIN)'
+          };
+          summary = {
+            vi: 'Tên miền ' + dossier.domain + ' đang định tuyến trực tiếp ra máy chủ nước ngoài (' + routeView.legs.vi + ') — chịu rủi ro đứt cáp quang biển và lưu trữ dữ liệu xuyên biên giới (PDPL).',
+            en: vuln
+          };
+        } else if (statusClass === 'warn') {
+          statusText = { vi: 'Cảnh báo vận hành HEv3', en: 'HEv3 Operational Warning' };
+          summary = { vi: vuln, en: vuln };
+        } else {
+          statusText = {
+            vi: 'Đạt chuẩn 2030 (' + timerBadge + ')',
+            en: '2030 Mandate Compliant (' + timerBadge + ')'
+          };
+          summary = {
+            vi: 'Đầy đủ AAAA, MX, NS và Glue Record TLD. Kết nối IPv6 hoàn tất trong ' + ipv6RttMs + ' ms (0 ms phạt).',
+            en: vuln
+          };
+        }
+
+        return {
+          domain: dossier.domain,
+          profile: profile,
+          stagger_ms: staggerMs,
+          threshold_ms: thresholdMs,
+          web_ipv6_ready: Boolean(dossier.web_ipv6_ready),
+          web_ipv6_reachable: Boolean(dossier.web_ipv6_reachable),
+          mx_ipv6_ready: Boolean(dossier.mx_ipv6_ready),
+          ns_ipv6_ready: Boolean(dossier.ns_ipv6_ready),
+          strict_glue_ready: Boolean(dossier.strict_glue_ready),
+          strict_skipped: !strictChecked,
+          raw_probe_ms: probeMs,
+          fallback_penalty_ms: effectivePenaltyMs,
+          ipv6_rtt_ms: ipv6RttMs,
+          ipv4_rtt_ms: rescueRttMs,
+          hev3_verdict: verdict,
+          is_ipv4_only: isIpv4Only,
+          is_vantage_ipv4_only: isVantageIpv4Only,
+          is_error: false,
+          status_class: statusClass,
+          status_text: statusText,
+          summary: summary,
+          raw_vulnerability_status: vuln,
+          route_locality: dossier.route_locality || null,
+          route_view: routeView,
+          rolling_metrics: dossier.rolling_metrics || null
+        };
+      }
+
+      function buildErrorReport(domain, errMsg, strictChecked, profile) {
+        return {
+          domain: domain,
+          profile: profile,
+          stagger_ms: profileStaggerMs(profile),
+          threshold_ms: profileThresholdMs(profile),
+          web_ipv6_ready: false,
+          web_ipv6_reachable: false,
+          mx_ipv6_ready: false,
+          ns_ipv6_ready: false,
+          strict_glue_ready: false,
+          strict_skipped: !strictChecked,
+          raw_probe_ms: null,
+          fallback_penalty_ms: 0,
+          ipv6_rtt_ms: 0,
+          ipv4_rtt_ms: 0,
+          hev3_verdict: '',
+          is_ipv4_only: true,
+          is_vantage_ipv4_only: false,
+          is_error: true,
+          status_class: 'crit',
+          status_text: { vi: 'Không thể kiểm tra', en: 'Audit Failed' },
+          summary: { vi: errMsg, en: errMsg },
+          raw_vulnerability_status: errMsg,
+          route_locality: null,
+          route_view: buildRouteLocalityView(null, false),
+          rolling_metrics: null
+        };
+      }
+
+      function fmtBool(val, skipped) {
+        if (skipped) return '<span class="mut">' + tr('bool_skipped') + '</span>';
+        return val
+          ? '<span class="gr">' + tr('bool_true') + '</span>'
+          : '<span class="rd">' + tr('bool_false') + '</span>';
+      }
+
+      function renderWaterfallSvg(report) {
+        var area = $('waterfall-chart-area');
+        var caption = $('waterfall-caption');
+        var profName = profileDisplayName(report.profile);
+        var th = report.threshold_ms || currentThresholdMs();
+        var timerNote = report.profile === 'firefox'
+          ? ('50ms×2 / ' + th + 'ms Firefox HEv3')
+          : (th + 'ms ' + profName + ' HEv3 Timer');
+
+        // Case 0: Domain has no AAAA record (IPv4-Only)
+        if (report.is_ipv4_only) {
+          caption.textContent = currentLang === 'vi'
+            ? 'Không có bản ghi AAAA · Trình duyệt chỉ có thể dùng IPv4 (Mất kết nối trên mạng thuần IPv6)'
+            : 'No AAAA record advertised · Browser forced onto IPv4 Legacy (Offline on IPv6-only networks)';
+          area.innerHTML =
+            '<svg class="waterfall-svg" viewBox="0 0 680 98" role="img" aria-label="IPv4 only waterfall">' +
+              '<line x1="158" y1="12" x2="158" y2="74" stroke="#ffffff20" stroke-width="1"/>' +
+              '<text x="148" y="36" text-anchor="end" fill="#7d8590" font-family="ui-monospace,monospace" font-size="11">' + tr('wf_no_aaaa_label') + '</text>' +
+              '<text x="168" y="36" fill="#f87171" font-family="ui-monospace,monospace" font-size="11">✕ 0 AAAA routes</text>' +
+              '<text x="148" y="66" text-anchor="end" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11">' + tr('wf_fallback_label') + '</text>' +
+              '<rect x="158" y="50" width="180" height="22" rx="4" fill="#e8953a"/>' +
+              '<text x="348" y="65" fill="#e8953a" font-family="ui-monospace,monospace" font-size="11" font-weight="600">IPv4-Only Legacy</text>' +
+            '</svg>';
+          return;
+        }
+
+        // Case V: Target advertises AAAA, but this auditor workstation lacks outbound IPv6 routing
+        if (report.is_vantage_ipv4_only) {
+          caption.textContent = currentLang === 'vi'
+            ? 'Đã xác thực DNS IPv6 qua IPv4 · Bỏ qua đua Lớp 7 vì máy trạm hiện không có tuyến IPv6'
+            : 'DNS IPv6 gates verified over IPv4 · Active Layer-7 race skipped (auditor host lacks IPv6 route)';
+          var v6DnsLabel = currentLang === 'vi'
+            ? '✓ Đạt (Bỏ qua L7: máy trạm IPv4-Only)'
+            : '✓ Verified (L7 skipped: host IPv4-only)';
+          var hostLabel = currentLang === 'vi' ? 'Mạng máy trạm' : 'Auditor Egress';
+          area.innerHTML =
+            '<svg class="waterfall-svg" viewBox="0 0 680 98" role="img" aria-label="Vantage IPv4-only waterfall">' +
+              '<line x1="158" y1="12" x2="158" y2="74" stroke="#ffffff20" stroke-width="1"/>' +
+              '<text x="148" y="36" text-anchor="end" fill="#22d3ee" font-family="ui-monospace,monospace" font-size="11">DNS AAAA</text>' +
+              '<text x="168" y="36" fill="#34d399" font-family="ui-monospace,monospace" font-size="11">' + escapeHtml(v6DnsLabel) + '</text>' +
+              '<text x="148" y="66" text-anchor="end" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11">' + escapeHtml(hostLabel) + '</text>' +
+              '<rect x="158" y="50" width="210" height="22" rx="4" fill="#e8953a"/>' +
+              '<text x="378" y="65" fill="#e8953a" font-family="ui-monospace,monospace" font-size="11" font-weight="600">IPv4-Only Host Link</text>' +
+            '</svg>';
+          return;
+        }
+
+        // Case A: Primary IPv6 Won Cleanly (0 ms wasted penalty — distinguishes QUIC H3 vs TCP+TLS 1.3)
+        if (report.fallback_penalty_ms === 0) {
+          var v6ms = Math.max(1, report.ipv6_rtt_ms || 1);
+          var isQuicWinner =
+            report.hev3_verdict === 'optimal_quic' ||
+            report.hev3_verdict === 'slow_quic_after_stagger';
+          var laneLabel = isQuicWinner ? tr('wf_native_label') : tr('wf_native_tcp_label');
+          var protoCap = isQuicWinner ? tr('wf_native_quic_cap') : tr('wf_native_tcp_cap');
+          var gateCompareMs = isQuicWinner ? (report.stagger_ms || th) : th;
+          var staggerBeatNote = v6ms > gateCompareMs
+            ? tr('wf_beat_stagger').replace('{gate}', String(gateCompareMs))
+            : '';
+
+          var maxAxisOk = Math.ceil(Math.max(th * 1.35, v6ms * 1.6, 100) / 50) * 50;
+          var leftOk = 158;
+          var widthOk = 498;
+          var scaleOk = function (ms) { return leftOk + (ms / maxAxisOk) * widthOk; };
+          var barW = Math.max(10, (v6ms / maxAxisOk) * widthOk);
+          var thX = scaleOk(th);
+
+          caption.textContent =
+            'HEv3-06 · ' + timerNote + ' · ' + protoCap + ' (' + v6ms + ' ms)' + staggerBeatNote;
+          var stepOk = Math.round(maxAxisOk / 5);
+          var okTicks = [0, stepOk, stepOk * 2, stepOk * 3, stepOk * 4, maxAxisOk].map(function (t) {
+            var x = scaleOk(t).toFixed(1);
+            return (
+              '<line x1="' + x + '" y1="10" x2="' + x + '" y2="68" stroke="#ffffff14" stroke-width="1"/>' +
+              '<text x="' + x + '" y="86" text-anchor="middle" fill="#7d8590" font-family="ui-monospace,monospace" font-size="10">' + t + 'ms</text>'
+            );
+          }).join('');
+
+          var staggerLine = '';
+          if (report.profile === 'firefox' && report.stagger_ms && report.stagger_ms < th) {
+            var stX = scaleOk(report.stagger_ms).toFixed(1);
+            staggerLine =
+              '<line x1="' + stX + '" y1="10" x2="' + stX + '" y2="68" stroke="#22d3ee88" stroke-width="1" stroke-dasharray="2 3"/>' +
+              '<text x="' + stX + '" y="19" text-anchor="middle" fill="#22d3eeaa" font-family="ui-monospace,monospace" font-size="9">50ms</text>';
+          }
+
+          area.innerHTML =
+            '<svg class="waterfall-svg" viewBox="0 0 680 96" role="img" aria-label="Native IPv6 optimal waterfall">' +
+              okTicks +
+              staggerLine +
+              '<line x1="' + thX.toFixed(1) + '" y1="8" x2="' + thX.toFixed(1) + '" y2="68" stroke="#e8953a" stroke-width="1.5" stroke-dasharray="4 3"/>' +
+              '<text x="' + (thX - 5).toFixed(1) + '" y="19" text-anchor="end" fill="#e8953a" font-family="ui-monospace,monospace" font-size="9.5">' + profName + ' ' + th + 'ms</text>' +
+              '<text x="148" y="46" text-anchor="end" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11">' + escapeHtml(laneLabel) + '</text>' +
+              '<rect x="' + leftOk + '" y="28" width="' + barW.toFixed(1) + '" height="26" rx="4" fill="#22d3ee"/>' +
+              '<text x="' + (leftOk + barW + 8).toFixed(1) + '" y="45" fill="#22d3ee" font-family="ui-monospace,monospace" font-size="11" font-weight="600">' + v6ms + ' ' + tr('wf_native_ok') + '</text>' +
+            '</svg>';
+          return;
+        }
+        
+        // Case B: QUIC Trap Stall or Blackhole — Red IPv6 stall bar + Green TCP/IPv4 rescue bar
+        var penalty = report.fallback_penalty_ms;
+        var ipv4Ms = report.ipv4_rtt_ms || 28;
+        var total = penalty + ipv4Ms;
+        var activeGate = (report.hev3_verdict === 'quic_trap' || report.hev3_verdict === 'alt_svc_quic_trap')
+          ? (report.stagger_ms || th)
+          : th;
+        var maxAxis = Math.ceil(Math.max(total * 1.22, activeGate * 1.3) / 50) * 50;
+
+        caption.textContent = tr('wf_total_wait')
+          .replace('{prof}', profName)
+          .replace('{th}', String(activeGate))
+          .replace('{total}', String(total))
+          .replace('{pen}', String(penalty));
+
+        var left = 158;
+        var right = 656;
+        var width = right - left;
+        var scaleX = function (ms) { return left + (ms / maxAxis) * width; };
+
+        var ticks = [0, Math.round(maxAxis * 0.25), Math.round(maxAxis * 0.5), Math.round(maxAxis * 0.75), maxAxis];
+        var gridSvg = ticks.map(function (t) {
+          var x = scaleX(t).toFixed(1);
+          return (
+            '<line x1="' + x + '" y1="12" x2="' + x + '" y2="112" stroke="#ffffff14" stroke-width="1"/>' +
+            '<text x="' + x + '" y="132" text-anchor="middle" fill="#7d8590" font-family="ui-monospace,monospace" font-size="10">' + t + 'ms</text>'
+          );
+        }).join('');
+
+        var thLineX = scaleX(activeGate);
+        var penW = Math.max(14, (penalty / maxAxis) * width);
+        var v4X = scaleX(penalty);
+        var v4W = Math.max(14, (ipv4Ms / maxAxis) * width);
+
+        area.innerHTML =
+          '<svg class="waterfall-svg" viewBox="0 0 680 144" role="img" aria-label="Happy Eyeballs waterfall">' +
+            gridSvg +
+            '<line x1="' + thLineX.toFixed(1) + '" y1="10" x2="' + thLineX.toFixed(1) + '" y2="112" stroke="#e8953a" stroke-width="1.4" stroke-dasharray="4 3"/>' +
+            '<text x="148" y="42" text-anchor="end" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11">' + tr('wf_timeout_label') + '</text>' +
+            '<rect x="' + left + '" y="24" width="' + penW.toFixed(1) + '" height="26" rx="4" fill="#f87171"/>' +
+            '<text x="' + (left + penW / 2).toFixed(1) + '" y="41" text-anchor="middle" fill="#0a0e14" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">-' + penalty + ' ' + tr('wf_wasted') + '</text>' +
+            '<text x="148" y="88" text-anchor="end" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11">' + tr('wf_fallback_label') + '</text>' +
+            '<rect x="' + v4X.toFixed(1) + '" y="70" width="' + v4W.toFixed(1) + '" height="26" rx="4" fill="#34d399"/>' +
+            '<text x="' + (v4X + v4W + 8).toFixed(1) + '" y="87" fill="#34d399" font-family="ui-monospace,monospace" font-size="10.5" font-weight="600">+' + ipv4Ms + ' ms OK</text>' +
+          '</svg>';
+      }
+
+      function updateApiCurlSnippets() {
+        var dom = (lastAuditReport && lastAuditReport.domain) ? lastAuditReport.domain : 'viettel.vn';
+        var strict = $('strict-compliance') ? $('strict-compliance').checked : true;
+
+        var auditCmd =
+          "curl -s -X POST https://ipv6.transvina.vn/api/audit -H 'Content-Type: application/json' -d '{\"domain\":\"" +
+          dom + "\",\"profile\":\"" + currentProfile + "\",\"strict_compliance\":" + String(strict) + "}' | jq .";
+        var auditPre =
+          '<span class="prompt">$ </span>curl -s -X POST https://ipv6.transvina.vn/api/audit \\\n' +
+          "  -H 'Content-Type: application/json' \\\n" +
+          '  -d \'{"domain":"' + escapeHtml(dom) + '","profile":"' + currentProfile + '","strict_compliance":' + String(strict) + '}\' | jq .';
+
+        if ($('api-audit-copy')) $('api-audit-copy').setAttribute('data-copy', auditCmd);
+        if ($('api-audit-pre')) $('api-audit-pre').innerHTML = auditPre;
+
+        var pdfCmd =
+          "curl -sL 'https://ipv6.transvina.vn/api/audit/" + encodeURIComponent(dom) +
+          "/pdf?lang=" + currentLang + "' -o ipv6-audit-" + dom + "-" + currentLang + ".pdf";
+        $('api-pdf-path').textContent = '/api/audit/{domain}/pdf?lang=' + currentLang;
+        $('api-pdf-pre').innerHTML = '<span class="prompt">$ </span>' + escapeHtml(pdfCmd);
+        $('api-pdf-copy').setAttribute('data-copy', pdfCmd);
+      }
+
+      function displayAuditReport(report) {
+        if (!report) return;
+        lastAuditReport = report;
+        $('res-domain').textContent = report.domain;
+
+        var banner = $('diag-banner');
+        banner.className = 'diag-banner ' + report.status_class;
+
+        var badge = $('res-status-badge');
+        badge.className = 'status-badge ' + report.status_class;
+        badge.textContent = '● ' + report.status_text[currentLang];
+
+        $('res-summary').textContent = report.summary[currentLang];
+        $('open-pdf-btn').disabled = Boolean(report.is_error);
+
+        $('a-web-ready').innerHTML = fmtBool(report.web_ipv6_ready, false);
+        $('a-web-reach').innerHTML = report.is_vantage_ipv4_only
+          ? ('<span class="am">' + escapeHtml(tr('bool_vantage_skip')) + '</span>')
+          : fmtBool(report.web_ipv6_reachable, false);
+        $('a-mx-ready').innerHTML = fmtBool(report.mx_ipv6_ready, false);
+        $('a-ns-ready').innerHTML = fmtBool(report.ns_ipv6_ready, false);
+        $('a-glue-ready').innerHTML = fmtBool(report.strict_glue_ready, report.strict_skipped);
+
+        if ($('g-route-locality')) {
+          $('g-route-locality').innerHTML = report.is_error
+            ? '<span class="route-pill mut">—</span>'
+            : renderRouteLocalityCellHtml(report);
+        }
+
+        if (report.is_ipv4_only) {
+          $('a-penalty').innerHTML = '<span class="mut">— (No AAAA)</span>';
+        } else if (report.is_vantage_ipv4_only) {
+          $('a-penalty').innerHTML = '<span class="am">— (Host IPv4-Only)</span>';
+        } else if (report.fallback_penalty_ms > 0) {
+          var cls = report.status_class === 'crit' ? 'rd' : 'am';
+          $('a-penalty').innerHTML = '<span class="' + cls + '">+' + report.fallback_penalty_ms + ' ms</span>';
+        } else {
+          $('a-penalty').innerHTML =
+            '<span class="gr">0 ms</span> <span class="mut2">(' + report.ipv6_rtt_ms + ' ms RTT)</span>';
+        }
+
+        renderRollingMetrics(report, currentLang);
+        renderWaterfallSvg(report);
+        updateApiCurlSnippets();
+      }
+
+      function runDomainAudit(rawDomain) {
+        var domain = sanitizeDomain(rawDomain);
+        var strict = $('strict-compliance').checked;
+        var profileSnapshot = currentProfile;
+        var stagger = profileStaggerMs(profileSnapshot);
+        var profLabel = profileDisplayName(profileSnapshot);
+
+        $('audit-domain-input').value = domain;
+        document.querySelectorAll('.preset-pill').forEach(function (p) {
+          p.classList.toggle('active', p.getAttribute('data-domain') === domain);
+        });
+
+        if (activeAuditCtrl) {
+          activeAuditCtrl.abort();
+          activeAuditCtrl = null;
+        }
+        if (auditElapsedTimer) {
+          clearInterval(auditElapsedTimer);
+          auditElapsedTimer = null;
+        }
+
+        var seq = ++auditSeq;
+        var ctrl = new AbortController();
+        activeAuditCtrl = ctrl;
+
+        var btn = $('audit-submit-btn');
+        btn.disabled = true;
+        $('audit-result').hidden = true;
+        $('audit-burst-panel').hidden = true;
+        $('audit-loading').hidden = false;
+
+        var startMs = performance.now();
+        var updateLoadingLabel = function () {
+          var sec = ((performance.now() - startMs) / 1000).toFixed(1);
+          var tpl = strict ? tr('audit_probing_strict') : tr('audit_probing_basic');
+          $('audit-loading-text').textContent = tpl
+            .replace('{domain}', domain)
+            .replace('{prof}', profLabel)
+            .replace('{th}', String(stagger))
+            .replace('{sec}', sec);
+        };
+        updateLoadingLabel();
+        auditElapsedTimer = setInterval(updateLoadingLabel, 100);
+
+        fetch('/api/audit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            domain: domain,
+            profile: profileSnapshot,
+            strict_compliance: strict
+          }),
+          signal: ctrl.signal
+        })
+          .then(function (res) {
+            return res.text().then(function (txt) {
+              var parsed = null;
+              try { parsed = JSON.parse(txt); } catch (_) {}
+              if (!res.ok) {
+                if (res.status === 503) {
+                  var retry = res.headers.get('retry-after') || '3';
+                  throw new Error(
+                    ((parsed && parsed.error) || 'Server busy') + ' (Retry-After: ' + retry + 's)'
+                  );
+                }
+                throw new Error((parsed && parsed.error) || txt || ('HTTP ' + res.status));
+              }
+              return parsed;
+            });
+          })
+          .then(function (dossier) {
+            if (seq !== auditSeq) return;
+            var vm = normalizeDossierToViewModel(dossier, strict, profileSnapshot);
+            displayAuditReport(vm);
+          })
+          .catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== auditSeq) return;
+            var errVm = buildErrorReport(domain, String(err.message || err), strict, profileSnapshot);
+            displayAuditReport(errVm);
+          })
+          .then(function () {
+            if (seq !== auditSeq) return;
+            if (auditElapsedTimer) {
+              clearInterval(auditElapsedTimer);
+              auditElapsedTimer = null;
+            }
+            $('audit-loading').hidden = true;
+            $('audit-result').hidden = false;
+            btn.disabled = false;
+          });
+      }
+
+      // ── 3. Opt-In Live Connection Quality Probe (500ms Rolling Window) ─────
+      var Q_WINDOW = 30;
+      var Q_INTERVAL = 500;
+      var quality = { ipv4: { hist: [] }, ipv6: { hist: [] } };
+      var qTimer = null;
+      var qRunning = false;
+      var qInFlight = false;
+
+      // RFC-3550-style jitter: mean absolute difference between successive RTTs
+      function jitterOf(xs) {
+        if (xs.length < 2) return 0;
+        var s = 0;
+        for (var i = 1; i < xs.length; i++) s += Math.abs(xs[i] - xs[i - 1]);
+        return s / (xs.length - 1);
+      }
+
+      function renderSpark(fam) {
+        var poly = $('q-spark-' + fam);
+        if (!poly) return;
+        var hist = quality[fam].hist;
+        var oks = hist.filter(function (h) { return h.ok; }).map(function (h) { return h.rtt; });
+        if (oks.length < 2) { poly.setAttribute('points', ''); return; }
+        var max = Math.max.apply(null, oks);
+        if (max < 20) max = 20;
+        var n = hist.length;
+        var pts = [];
+        hist.forEach(function (h, i) {
+          if (!h.ok) return;
+          var x = n > 1 ? (i / (n - 1)) * 100 : 0;
+          var y = 30 - (h.rtt / max) * 26;
+          pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+        });
+        poly.setAttribute('points', pts.join(' '));
+      }
+
+      function renderQuality(fam) {
+        var q = quality[fam];
+        var lane = $('q-lane-' + fam);
+        var live = $('q-live-' + fam);
+        var stateLbl = $('q-state-' + fam);
+        renderSpark(fam);
+
+        var oks = q.hist.filter(function (h) { return h.ok; }).map(function (h) { return h.rtt; });
+        var attempts = q.hist.length;
+        var fails = attempts - oks.length;
+        var loss = attempts ? Math.round((fails / attempts) * 100) : 0;
+
+        if (!oks.length) {
+          lane.classList.add('dim');
+          live.className = 'q-live';
+          stateLbl.textContent = attempts ? ('· ' + (fam === 'ipv6' ? tr('no_v6_route') : tr('q_no_resp'))) : '';
+          $('q-rtt-' + fam).textContent = '–';
+          $('q-avg-' + fam).textContent = '—';
+          $('q-jit-' + fam).textContent = '—';
+          $('q-loss-' + fam).textContent = attempts ? loss + '%' : '—';
+          return;
+        }
+
+        lane.classList.remove('dim');
+        live.className = qRunning ? 'q-live on' : 'q-live';
+        stateLbl.textContent = '';
+        var latest = oks[oks.length - 1];
+        var avg = Math.round(oks.reduce(function (a, b) { return a + b; }, 0) / oks.length);
+        var jit = Math.round(jitterOf(oks));
+
+        $('q-rtt-' + fam).textContent = latest + ' ms';
+        $('q-avg-' + fam).textContent = avg + ' ms';
+        $('q-jit-' + fam).textContent = jit + ' ms';
+        $('q-loss-' + fam).textContent = loss + '%';
+      }
+
+      function recordPing(fam, rtt) {
+        var q = quality[fam];
+        q.hist.push({ ok: rtt !== null, rtt: rtt });
+        while (q.hist.length > Q_WINDOW) q.hist.shift();
+        renderQuality(fam);
+      }
+
+      function qualityTick() {
+        if (document.hidden || qInFlight) return;
+
+        if (currentScenarioKey === 'live_probe') {
+          qInFlight = true;
+          if (hasSplitSubdomains) {
+            Promise.all([
+              probeLivePingLeg(endpointForFamily('ipv4', '/api/ping'), 450),
+              probeLivePingLeg(endpointForFamily('ipv6', '/api/ping'), 450)
+            ]).then(function (pair) {
+              recordPing('ipv4', pair[0].reachable ? pair[0].rawRttMs : null);
+              recordPing('ipv6', pair[1].reachable ? pair[1].rawRttMs : null);
+              qInFlight = false;
+            });
+          } else {
+            fetchJsonWithTimeout('/api/wan-ping', 1000)
+              .then(function (w) {
+                recordPing('ipv4', typeof w.ipv4_rtt_ms === 'number' ? w.ipv4_rtt_ms : null);
+                recordPing('ipv6', typeof w.ipv6_rtt_ms === 'number' ? w.ipv6_rtt_ms : null);
+                qInFlight = false;
+              })
+              .catch(function () {
+                recordPing('ipv4', null);
+                recordPing('ipv6', null);
+                qInFlight = false;
+              });
+          }
+          return;
+        }
+
+        var qb = SCENARIOS[currentScenarioKey].qualityBase;
+        ['ipv4', 'ipv6'].forEach(function (fam) {
+          var cfg = qb[fam];
+          if (!cfg.ok || Math.random() < cfg.lossProb) {
+            recordPing(fam, null);
+          } else {
+            recordPing(fam, round(jitterRand(cfg.rtt, cfg.spread)));
+          }
+        });
+      }
+
+      function syncQualityButton() {
+        var btn = $('q-toggle');
+        if (qRunning) {
+          btn.innerHTML = '<span aria-hidden="true">⏸</span> ' + tr('btn_stop');
+          btn.classList.add('on');
+        } else {
+          btn.innerHTML = '<span aria-hidden="true">▶</span> ' + tr('btn_start');
+          btn.classList.remove('on');
+        }
+      }
+
+      function toggleQuality() {
+        if (qRunning) {
+          clearInterval(qTimer);
+          qTimer = null;
+          qRunning = false;
+          $('q-live-ipv4').className = 'q-live';
+          $('q-live-ipv6').className = 'q-live';
+        } else {
+          qRunning = true;
+          qualityTick();
+          qTimer = setInterval(qualityTick, Q_INTERVAL);
+        }
+        syncQualityButton();
+      }
+
+      // ── 4. Live Typst Executive PDF Modal & Binary Stream Download ─────────
+      function pdfEndpointFor(domain) {
+        return '/api/audit/' + encodeURIComponent(domain) + '/pdf?lang=' + encodeURIComponent(currentLang);
+      }
+
+      function populatePdfModal() {
+        var r = lastAuditReport;
+        if (!r) return;
+        var endpoint = pdfEndpointFor(r.domain);
+        var filename = 'ipv6-audit-' + r.domain + '-' + currentLang + '.pdf';
+        var profLabel = r.profile === 'firefox'
+          ? 'Firefox (50 ms ×2 / 150 ms TCP)'
+          : (r.profile === 'chrome' ? 'Chrome (300 ms)' : 'Safari (250 ms)');
+
+        $('pdf-endpoint-url').textContent = endpoint;
+        $('pdf-open-tab-btn').setAttribute('href', endpoint);
+        $('pdf-kicker-text').textContent = tr('pdf_kicker');
+        $('pdf-domain').textContent = r.domain;
+        $('pdf-meta-line').textContent = tr('pdf_meta');
+
+        var pill = $('pdf-status-pill');
+        pill.className = 'pdf-pill ' + r.status_class;
+        pill.textContent = r.status_text[currentLang];
+
+        $('pdf-summary-text').textContent = r.summary[currentLang];
+        $('pdf-filename').textContent = filename;
+
+        var reachDisplay = r.is_vantage_ipv4_only
+          ? tr('bool_vantage_skip')
+          : String(r.web_ipv6_reachable);
+
+        var penaltyDisplay = r.is_ipv4_only
+          ? 'N/A (IPv4-Only)'
+          : r.is_vantage_ipv4_only
+            ? 'Skipped (Auditor Host IPv4-Only)'
+            : (r.fallback_penalty_ms > 0
+                ? ('+' + r.fallback_penalty_ms + ' ms penalty')
+                : ('0 ms penalty (' + r.ipv6_rtt_ms + ' ms RTT)'));
+
+        var rv = r.route_view || buildRouteLocalityView(r, r.is_vantage_ipv4_only);
+        var routeBadge = (rv.badge[currentLang] || rv.badge.vi).replace(/^[✓⚠—]\s*/, '');
+        var routeLegs = rv.legs[currentLang] || rv.legs.vi;
+        var routeDisplay = routeLegs ? (routeBadge + ' (' + routeLegs + ')') : routeBadge;
+
+        var labels = tr('pdf_rows');
+        var values = [
+          r.domain,
+          profLabel,
+          String(r.web_ipv6_ready),
+          reachDisplay,
+          String(r.mx_ipv6_ready),
+          String(r.ns_ipv6_ready),
+          r.strict_skipped ? tr('bool_skipped') : String(r.strict_glue_ready),
+          penaltyDisplay,
+          routeDisplay
+        ];
+
+        $('pdf-table-body').innerHTML = labels.map(function (lbl, idx) {
+          return '<tr><td>' + escapeHtml(lbl) + '</td><td>' + escapeHtml(values[idx] || '—') + '</td></tr>';
+        }).join('');
+      }
+
+      function downloadLiveTypstPdf() {
+        if (!lastAuditReport || lastAuditReport.is_error) return;
+        var domain = lastAuditReport.domain;
+        var url = pdfEndpointFor(domain);
+        var filename = 'ipv6-audit-' + domain + '-' + currentLang + '.pdf';
+        var btn = $('pdf-download-btn');
+        var lbl = $('pdf-download-lbl');
+
+        btn.disabled = true;
+        lbl.textContent = tr('btn_downloading_pdf');
+
+        var fetchPdf = function () {
+          return fetch(url, { cache: 'no-store' }).then(function (res) {
+            if (res.status === 404) {
+              return fetch('/api/audit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  domain: domain,
+                  profile: currentProfile,
+                  strict_compliance: $('strict-compliance') ? $('strict-compliance').checked : true
+                })
+              }).then(function () {
+                return fetch(url, { cache: 'no-store' });
+              });
+            }
+            return res;
+          });
+        };
+
+        fetchPdf()
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.blob();
+          })
+          .then(function (blob) {
+            var blobUrl = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 5000);
+          })
+          .catch(function (err) {
+            alert('PDF download error: ' + String(err.message || err));
+          })
+          .then(function () {
+            btn.disabled = false;
+            lbl.textContent = tr('btn_download_pdf');
+          });
+      }
+
+      function openPdfModal(e) {
+        if (!lastAuditReport || lastAuditReport.is_error) return;
+        if (e && (e.metaKey || e.ctrlKey)) {
+          window.open(pdfEndpointFor(lastAuditReport.domain), '_blank', 'noopener');
+          return;
+        }
+        populatePdfModal();
+        $('pdf-modal').hidden = false;
+        $('pdf-modal-close').focus();
+      }
+
+      function closePdfModal() {
+        $('pdf-modal').hidden = true;
+      }
+
+      // ── 5. Sync Browser Profile & Bilingual Language ───────────────────────
+      function syncProfileUi() {
+        ['safari', 'chrome', 'firefox'].forEach(function (p) {
+          var btn = $('profile-' + p);
+          if (!btn) return;
+          var active = currentProfile === p;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+        $('profile-auto-tag').textContent = profileAutoDetected ? tr('profile_auto') : '';
+        updateApiCurlSnippets();
+      }
+
+      function setBrowserProfile(prof) {
+        var next = (prof === 'chrome' || prof === 'firefox') ? prof : 'safari';
+        currentProfile = next;
+        profileAutoDetected = false;
+        syncProfileUi();
+
+        if (lastRaceResult) {
+          renderVerdict(lastRaceResult.v4, lastRaceResult.v6, lastRaceResult.scKey, lastRaceResult.connected);
+        }
+        runDomainAudit($('audit-domain-input').value);
+      }
+
+      function applyLanguage(lang) {
+        currentLang = lang === 'en' ? 'en' : 'vi';
+        document.documentElement.lang = currentLang;
+        document.title = tr('page_title');
+
+        try { localStorage.setItem('transvina_ipv6_lang', currentLang); } catch (_) {}
+
+        $('lang-vi').classList.toggle('active', currentLang === 'vi');
+        $('lang-vi').setAttribute('aria-pressed', String(currentLang === 'vi'));
+        $('lang-en').classList.toggle('active', currentLang === 'en');
+        $('lang-en').setAttribute('aria-pressed', String(currentLang === 'en'));
+
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n');
+          if (I18N[currentLang][key] !== undefined) {
+            el.textContent = tr(key);
+          }
+        });
+
+        document.querySelectorAll('[data-i18n-html]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n-html');
+          if (I18N[currentLang][key] !== undefined) {
+            el.innerHTML = tr(key);
+          }
+        });
+
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n-placeholder');
+          if (I18N[currentLang][key] !== undefined) {
+            el.setAttribute('placeholder', tr(key));
+          }
+        });
+
+        syncProfileUi();
+
+        renderLiveConnectionCard();
+        if (currentScenarioKey !== 'live_probe') {
+          updateConnectionCardForScenario(SCENARIOS[currentScenarioKey]);
+        } else if (!liveConnState.loaded && isLocalDev && $('conn-badge-note')) {
+          $('conn-badge-note').textContent = tr('conn_badge_wan_suffix');
+        }
+
+        if (lastRaceResult) {
+          renderVerdict(lastRaceResult.v4, lastRaceResult.v6, lastRaceResult.scKey, lastRaceResult.connected);
+        }
+        if (lastAuditReport) {
+          displayAuditReport(lastAuditReport);
+        }
+        syncQualityButton();
+        renderQuality('ipv4');
+        renderQuality('ipv6');
+        if (!$('pdf-modal').hidden) {
+          populatePdfModal();
+        }
+      }
+
+      function copyText(text, btnEl) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (_) {}
+          document.body.removeChild(ta);
+        }
+
+        if (btnEl) {
+          btnEl.textContent = tr('btn_copied');
+          setTimeout(function () { btnEl.textContent = tr('btn_copy'); }, 1400);
+        }
+      }
+
+      // ── 6. Boot & Event Listeners ──────────────────────────────────────────
+      document.addEventListener('DOMContentLoaded', function () {
+        $('lang-vi').addEventListener('click', function () { applyLanguage('vi'); });
+        $('lang-en').addEventListener('click', function () { applyLanguage('en'); });
+
+        $('profile-safari').addEventListener('click', function () { setBrowserProfile('safari'); });
+        $('profile-chrome').addEventListener('click', function () { setBrowserProfile('chrome'); });
+        $('profile-firefox').addEventListener('click', function () { setBrowserProfile('firefox'); });
+
+        $('run-again').addEventListener('click', function () {
+          runRace(currentScenarioKey === 'live_probe');
+        });
+        $('scenario-select').addEventListener('change', function (e) {
+          currentScenarioKey = e.target.value;
+          quality.ipv4.hist = [];
+          quality.ipv6.hist = [];
+          renderQuality('ipv4');
+          renderQuality('ipv6');
+          runRace(false);
+        });
+
+        $('audit-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          runDomainAudit($('audit-domain-input').value);
+        });
+        $('strict-compliance').addEventListener('change', function () {
+          runDomainAudit($('audit-domain-input').value);
+        });
+        document.querySelectorAll('.preset-pill').forEach(function (pill) {
+          pill.addEventListener('click', function () {
+            runDomainAudit(pill.getAttribute('data-domain'));
+          });
+        });
+
+        $('q-toggle').addEventListener('click', toggleQuality);
+
+        $('open-pdf-btn').addEventListener('click', openPdfModal);
+        $('pdf-download-btn').addEventListener('click', downloadLiveTypstPdf);
+        $('pdf-modal-close').addEventListener('click', closePdfModal);
+        $('pdf-close-btn').addEventListener('click', closePdfModal);
+        $('pdf-modal').addEventListener('click', function (e) {
+          if (e.target === $('pdf-modal')) closePdfModal();
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && !$('pdf-modal').hidden) closePdfModal();
+        });
+
+        document.querySelectorAll('.copy-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            copyText(btn.getAttribute('data-copy'), btn);
+          });
+        });
+
+        applyLanguage(currentLang);
+
+        // 1. Inspect real client/WAN transport (/api/whoami), then run live race
+        loadWhoami().then(function () {
+          runRace(false);
+        });
+
+        // 2. Run initial live domain audit so viettel.vn & its Typst PDF are immediately ready
+        runDomainAudit($('audit-domain-input').value);
+      });
+    })();
+  </script>
+</body>
+</html>

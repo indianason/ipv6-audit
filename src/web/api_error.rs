@@ -7,7 +7,7 @@ use axum::{
 };
 use serde::Serialize;
 
-use crate::domain::RepositoryError;
+use crate::domain::{errors::AuditError, RepositoryError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -19,6 +19,18 @@ pub enum ApiError {
     StorageUnavailable(#[from] RepositoryError),
     #[error("internal server error: {0}")]
     Internal(String),
+}
+
+impl ApiError {
+    /// Maps client input errors (`AuditError::InvalidDomain`, e.g. `"vnptvn"`) to `400 Bad Request`
+    /// so user typos never trigger `500 Internal Server Error` alerts.
+    #[must_use]
+    pub fn from_audit_error(domain: &str, err: AuditError) -> Self {
+        match err {
+            AuditError::InvalidDomain(_) => Self::BadRequest(err.to_string()),
+            other => Self::Internal(format!("audit engine failed for {domain}: {other}")),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -48,5 +60,26 @@ impl IntoResponse for ApiError {
         };
 
         (status, Json(ErrorBody { error: message })).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_domain_maps_to_400_bad_request_instead_of_500() {
+        let err =
+            ApiError::from_audit_error("vnptvn", AuditError::InvalidDomain("vnptvn".to_string()));
+        assert!(matches!(err, ApiError::BadRequest(_)));
+        assert_eq!(err.into_response().status(), StatusCode::BAD_REQUEST);
+
+        let net_err =
+            ApiError::from_audit_error("vnpt.vn", AuditError::Timeout("5000ms".to_string()));
+        assert!(matches!(net_err, ApiError::Internal(_)));
+        assert_eq!(
+            net_err.into_response().status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
     }
 }

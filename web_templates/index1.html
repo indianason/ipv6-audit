@@ -1321,7 +1321,8 @@
     <header class="site-header">
       <a class="brand" href="#race">
         <span class="brand-badge">v6</span>
-        <span class="brand-name"><span class="cy">ipv6</span>.transvina<span class="mut">.vn</span></span>
+        <!-- <span class="brand-name"><span class="cy">ipv6</span>.transvina<span class="mut">.vn</span></span> -->
+        <span class="brand-name">{{BRAND_HOST_HTML}}</span>
       </a>
       <nav class="site-nav" aria-label="Điều hướng chính">
         <a href="#race" data-i18n="nav_race">Đua giao thức</a>
@@ -1440,7 +1441,7 @@
           <details class="whatis">
             <summary data-i18n="whatis_summary">Cơ chế này hoạt động ra sao?</summary>
             <p data-i18n-html="whatis_body">
-              <b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói IPv6, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ip4.ipv6.transvina.vn</code> và <code class="cy">ip6.ipv6.transvina.vn</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.
+              <b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói IPv6, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ipv4.{{PUBLIC_HOST}}</code> và <code class="cy">ipv6.{{PUBLIC_HOST}}</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.
             </p>
           </details>
         </section>
@@ -1636,7 +1637,7 @@
       </div>
 
       <p class="conn-note" data-i18n-html="q_note">
-        Nhấn <b>Bắt đầu</b> để đo trực tiếp <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ip6.ipv6.transvina.vn</code>, hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ) mỗi ~500 ms — tính cửa sổ trượt 30 mẫu cho <b>RTT</b> (hiện tại + trung bình), <b>Jitter</b> (độ lệch trung bình theo RFC 3550) và <b>Packet Loss</b> (% mất gói), hiển thị trực tiếp bằng sparkline. Tự động tạm dừng khi ẩn tab trình duyệt.
+        Nhấn <b>Bắt đầu</b> để đo trực tiếp <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ipv6.{{PUBLIC_HOST}}</code>, hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ) mỗi ~500 ms — tính cửa sổ trượt 30 mẫu cho <b>RTT</b> (hiện tại + trung bình), <b>Jitter</b> (độ lệch trung bình theo RFC 3550) và <b>Packet Loss</b> (% mất gói), hiển thị trực tiếp bằng sparkline. Tự động tạm dừng khi ẩn tab trình duyệt.
       </p>
     </section>
 
@@ -1788,8 +1789,8 @@
       <div class="subnote" data-i18n-html="api_subnote">
         <b>Ép giao thức IPv4 hoặc IPv6 riêng biệt:</b> Sử dụng 2 tên miền đơn ngăn xếp (single-stack) để tách biệt kiểm thử định tuyến:
         <div class="subnote-codes">
-          <code class="am">ip4.ipv6.transvina.vn (chỉ bản ghi A)</code>
-          <code class="cy">ip6.ipv6.transvina.vn (chỉ bản ghi AAAA)</code>
+          <code class="am">ipv4.{{PUBLIC_HOST}} (chỉ bản ghi A)</code>
+          <code class="cy">ipv6.{{PUBLIC_HOST}} (chỉ bản ghi AAAA)</code>
         </div>
         Trên dòng lệnh, <code>curl -4</code> và <code>curl -6</code> mang lại kết quả tương tự trên tên miền dual-stack chính.
       </div>
@@ -1809,8 +1810,8 @@
         <p class="foot-sub" data-i18n="foot_sub">Axum · Static MUSL · Typst-Bake · sub-5 ms nội địa Việt Nam</p>
       </div>
       <nav class="foot-links" aria-label="Footer">
-        <a class="am" href="#race"><span class="am6">ip4.</span>ipv6.transvina.vn</a>
-        <a class="cy" href="#race"><span class="cy6">ip6.</span>ipv6.transvina.vn</a>
+        <a class="am" href="#race"><span class="am6">ip4.</span>{{PUBLIC_HOST}}</a>
+        <a class="cy" href="#race"><span class="cy6">ip6.</span>{{PUBLIC_HOST}}</a>
         <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305</a>
         <a href="https://github.com/indianason/ipv6-audit/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
       </nav>
@@ -1838,7 +1839,7 @@
     </div>
 
     <p class="foot-note" data-i18n-html="foot_note">
-      Dùng <code class="am">ip4.ipv6.transvina.vn</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ip6.ipv6.transvina.vn</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.
+      Dùng <code class="am">ipv4.{{PUBLIC_HOST}}</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ipv6.{{PUBLIC_HOST}}</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.
     </p>
     <p class="foot-note mut" data-i18n-html="foot_license">
       Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">{{APP_VERSION}}</span>
@@ -2036,7 +2037,7 @@
           no_v6_route: 'không có định tuyến IPv6',
           legend_hint: '— phát lại theo thời gian thực; di chuột vào thanh để xem chi tiết ms',
           whatis_summary: 'Cơ chế này hoạt động ra sao?',
-          whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói IPv6, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ip4.ipv6.transvina.vn</code> và <code class="cy">ip6.ipv6.transvina.vn</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.',
+          whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói IPv6, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ipv4.{{PUBLIC_HOST}}</code> và <code class="cy">ipv6.{{PUBLIC_HOST}}</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.',
           racing_now: 'Đang đo trực tiếp IPv4 vs IPv6…',
           audit_kicker: 'Công cụ doanh nghiệp',
           audit_title: 'Kiểm tra hạ tầng tên miền .vn',
@@ -2053,7 +2054,7 @@
           btn_start: 'Bắt đầu',
           btn_stop: 'Dừng',
           q_no_resp: 'không phản hồi',
-          q_note: 'Nhấn <b>Bắt đầu</b> để đo trực tiếp <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ip6.ipv6.transvina.vn</code>, hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ) mỗi ~500 ms — tính cửa sổ trượt 30 mẫu cho <b>RTT</b> (hiện tại + trung bình), <b>Jitter</b> (độ lệch trung bình theo RFC 3550) và <b>Packet Loss</b> (% mất gói), hiển thị trực tiếp bằng sparkline. Tự động tạm dừng khi ẩn tab trình duyệt.',
+          q_note: 'Nhấn <b>Bắt đầu</b> để đo trực tiếp <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ipv6.{{PUBLIC_HOST}}</code>, hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ) mỗi ~500 ms — tính cửa sổ trượt 30 mẫu cho <b>RTT</b> (hiện tại + trung bình), <b>Jitter</b> (độ lệch trung bình theo RFC 3550) và <b>Packet Loss</b> (% mất gói), hiển thị trực tiếp bằng sparkline. Tự động tạm dừng khi ẩn tab trình duyệt.',
           conn_kicker: 'Mạng của bạn',
           conn_title: 'Thông tin kết nối',
           c_ipv4_lbl: 'Địa chỉ IPv4',
@@ -2076,10 +2077,10 @@
           api_example_pdf: 'Ví dụ · curl',
           btn_copy: 'Sao chép',
           btn_copied: 'Đã chép ✓',
-          api_subnote: '<b>Ép giao thức IPv4 hoặc IPv6 riêng biệt:</b> Sử dụng 2 tên miền đơn ngăn xếp (single-stack) để tách biệt kiểm thử định tuyến:<div class="subnote-codes"><code class="am">ip4.ipv6.transvina.vn (chỉ bản ghi A)</code><code class="cy">ip6.ipv6.transvina.vn (chỉ bản ghi AAAA)</code></div>Trên dòng lệnh, <code>curl -4</code> và <code>curl -6</code> mang lại kết quả tương tự trên tên miền dual-stack chính.',
+          api_subnote: '<b>Ép giao thức IPv4 hoặc IPv6 riêng biệt:</b> Sử dụng 2 tên miền đơn ngăn xếp (single-stack) để tách biệt kiểm thử định tuyến:<div class="subnote-codes"><code class="am">ipv4.{{PUBLIC_HOST}} (chỉ bản ghi A)</code><code class="cy">ipv6.{{PUBLIC_HOST}} (chỉ bản ghi AAAA)</code></div>Trên dòng lệnh, <code>curl -4</code> và <code>curl -6</code> mang lại kết quả tương tự trên tên miền dual-stack chính.',
           foot_served: 'Vận hành tại <b>Viettel IDC (Hà Nội)</b>',
           foot_sub: 'Axum · Static MUSL · Typst-Bake · sub-5 ms nội địa Việt Nam',
-          foot_note: 'Dùng <code class="am">ip4.ipv6.transvina.vn</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ip6.ipv6.transvina.vn</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.',
+          foot_note: 'Dùng <code class="am">ipv4.{{PUBLIC_HOST}}</code> để ép IPv4 (chỉ bản ghi A) hoặc <code class="cy">ipv6.{{PUBLIC_HOST}}</code> để ép IPv6 (chỉ bản ghi AAAA). Với CLI: <code>curl -4</code> / <code>curl -6</code> hoạt động trực tiếp trên host dual-stack.',
           foot_license: 'Bản quyền © 2026 <b>Transvina</b> · Phát hành theo giấy phép <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">{{APP_VERSION}}</span>',
           modal_title: 'Xem trước Hồ sơ PDF Điều hành (Typst)',
           pdf_kicker: 'TRANSVINA IPV6-AUDIT · BÁO CÁO KỸ THUẬT {{APP_VERSION}}',
@@ -2148,7 +2149,7 @@
           no_v6_route: 'no IPv6 route',
           legend_hint: '— animated replay; hover a lane for exact times',
           whatis_summary: 'What is this?',
-          whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> is the algorithm browsers use when a host has both IPv4 and IPv6 addresses. It gives <b>IPv6 a 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox) head-start</b> so modern networks win by default, falling back to IPv4 if IPv6 fails. However, if an enterprise firewall silently drops <b>UDP/443 (QUIC)</b> or blackholes IPv6, users stall for the full timer — known as the <b>QUIC Trap</b>. The bars above measure DNS · TCP · TLS · TTFB · Download live via <code>/api/ping</code> (<code class="am">ip4.ipv6.transvina.vn</code> and <code class="cy">ip6.ipv6.transvina.vn</code>) or <code>/api/wan-ping</code> on local workstations.',
+          whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> is the algorithm browsers use when a host has both IPv4 and IPv6 addresses. It gives <b>IPv6 a 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox) head-start</b> so modern networks win by default, falling back to IPv4 if IPv6 fails. However, if an enterprise firewall silently drops <b>UDP/443 (QUIC)</b> or blackholes IPv6, users stall for the full timer — known as the <b>QUIC Trap</b>. The bars above measure DNS · TCP · TLS · TTFB · Download live via <code>/api/ping</code> (<code class="am">ipv4.{{PUBLIC_HOST}}</code> and <code class="cy">ipv6.{{PUBLIC_HOST}}</code>) or <code>/api/wan-ping</code> on local workstations.',
           racing_now: 'Probing live IPv4 vs IPv6…',
           audit_kicker: 'Enterprise engine',
           audit_title: 'Audit a .vn Domain',
@@ -2165,7 +2166,7 @@
           btn_start: 'Start',
           btn_stop: 'Stop',
           q_no_resp: 'no response',
-          q_note: 'Press <b>Start</b> to probe <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ip6.ipv6.transvina.vn</code>, or <code>/api/wan-ping</code> on local workstations) every ~500 ms — a 30-sample rolling window of <b>RTT</b> (latest + avg), <b>Jitter</b> (RFC 3550 mean absolute delta) and <b>Packet Loss</b> (%), with a live sparkline. Automatically pauses when the tab is hidden.',
+          q_note: 'Press <b>Start</b> to probe <code>/api/ping</code> (<code class="am">ip4.</code> / <code class="cy">ipv6.{{PUBLIC_HOST}}</code>, or <code>/api/wan-ping</code> on local workstations) every ~500 ms — a 30-sample rolling window of <b>RTT</b> (latest + avg), <b>Jitter</b> (RFC 3550 mean absolute delta) and <b>Packet Loss</b> (%), with a live sparkline. Automatically pauses when the tab is hidden.',
           conn_kicker: 'Your network',
           conn_title: 'Your Connection',
           c_ipv4_lbl: 'IPv4 Address',
@@ -2188,10 +2189,10 @@
           api_example_pdf: 'Example · curl',
           btn_copy: 'Copy',
           btn_copied: 'Copied ✓',
-          api_subnote: '<b>Force a specific IP family:</b> Target our split single-stack hostnames to isolate IPv4 vs. IPv6 routing behavior:<div class="subnote-codes"><code class="am">ip4.ipv6.transvina.vn (A-record only)</code><code class="cy">ip6.ipv6.transvina.vn (AAAA-record only)</code></div>On the CLI, <code>curl -4</code> and <code>curl -6</code> achieve the same on the dual-stack host.',
+          api_subnote: '<b>Force a specific IP family:</b> Target our split single-stack hostnames to isolate IPv4 vs. IPv6 routing behavior:<div class="subnote-codes"><code class="am">ipv4.{{PUBLIC_HOST}} (A-record only)</code><code class="cy">ipv6.{{PUBLIC_HOST}} (AAAA-record only)</code></div>On the CLI, <code>curl -4</code> and <code>curl -6</code> achieve the same on the dual-stack host.',
           foot_served: 'Served from <b>Viettel IDC (Hanoi)</b>',
           foot_sub: 'Axum · Static MUSL · Typst-Bake · sub-5 ms domestic Vietnam latency',
-          foot_note: 'Use <code class="am">ip4.ipv6.transvina.vn</code> to force IPv4 (A-record only) or <code class="cy">ip6.ipv6.transvina.vn</code> to force IPv6 (AAAA-record only). For humans on the CLI: <code>curl -4</code> / <code>curl -6</code> do the same on a dual-stack host.',
+          foot_note: 'Use <code class="am">ipv4.{{PUBLIC_HOST}}</code> to force IPv4 (A-record only) or <code class="cy">ipv6.{{PUBLIC_HOST}}</code> to force IPv6 (AAAA-record only). For humans on the CLI: <code>curl -4</code> / <code>curl -6</code> do the same on a dual-stack host.',
           foot_license: 'Copyright © 2026 <b>Transvina</b> · Licensed under <code>Apache-2.0</code> · Node <span class="mono">han-idc01.vn.transvina.net</span> · <span class="mono">{{APP_VERSION}}</span>',
           modal_title: 'Typst Executive PDF Dossier Preview',
           pdf_kicker: 'TRANSVINA IPV6-AUDIT · TECHNICAL REPORT {{APP_VERSION}}',

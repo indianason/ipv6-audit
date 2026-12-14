@@ -255,11 +255,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // .enable_all()
     // .build()?;
 
+    /*
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .thread_stack_size(8 * 1024 * 1024)
         .enable_all()
         .build()?;
 
+    runtime.block_on(async_main())
+    */
+
+    let mut rt_builder = tokio::runtime::Builder::new_multi_thread();
+    rt_builder.thread_stack_size(8 * 1024 * 1024).enable_all();
+
+    if let Some(workers) = std::env::var("TOKIO_WORKER_THREADS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<usize>().ok())
+        .filter(|&n| (1..=64).contains(&n))
+    {
+        rt_builder.worker_threads(workers);
+    }
+
+    let runtime = rt_builder.build()?;
     runtime.block_on(async_main())
 }
 
