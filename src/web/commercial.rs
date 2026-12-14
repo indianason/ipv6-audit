@@ -107,11 +107,16 @@ impl CommercialProfile {
         let json_ld = escape_json_for_html_script(&self.build_json_ld(origin));
         let client_json = escape_json_for_html_script(&self.build_client_config_json());
 
+        let public_host = extract_host_from_origin(origin);
+        let brand_host_html = format_brand_host_html(public_host);
+
         template
             .replace("{{APP_VERSION}}", APP_VERSION)
             .replace("{{OG_SITE_NAME}}", &escape_html(site_name))
             .replace("{{PAGE_TITLE}}", &escape_html(&page_title))
             .replace("{{PUBLIC_ORIGIN}}", &escape_html(origin))
+            .replace("{{PUBLIC_HOST}}", &escape_html(public_host)) // New
+            .replace("{{BRAND_HOST_HTML}}", &brand_host_html) // New
             .replace("{{COMMERCIAL_JSON_LD}}", &json_ld)
             .replace("{{COMMERCIAL_CLIENT_JSON}}", &client_json)
     }
@@ -195,6 +200,49 @@ impl CommercialProfile {
         self.og_png_cache
             .get_or_init(|| Bytes::from(generate_og_card_png(self.effective_site_name())))
             .clone()
+    }
+}
+
+fn extract_host_from_origin(origin: &str) -> &str {
+    let without_scheme = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+        .unwrap_or(origin);
+    let authority = without_scheme.split('/').next().unwrap_or("localhost");
+    let host = if !authority.starts_with('[') {
+        authority.split(':').next().unwrap_or(authority)
+    } else {
+        authority
+    };
+    if !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        host
+    } else {
+        "localhost"
+    }
+}
+
+fn format_brand_host_html(host: &str) -> String {
+    if host.parse::<std::net::IpAddr>().is_ok() || !host.contains('.') {
+        return format!(r#"<span class="cy">{}</span>"#, escape_html(host));
+    }
+    let parts: Vec<&str> = host.split('.').collect();
+    match parts.as_slice() {
+        [first, last] => format!(
+            r#"<span class="cy">{}</span><span class="mut">.{}</span>"#,
+            escape_html(first),
+            escape_html(last)
+        ),
+        [first, middle @ .., last] => format!(
+            r#"<span class="cy">{}</span>.{}<span class="mut">.{}</span>"#,
+            escape_html(first),
+            escape_html(&middle.join(".")),
+            escape_html(last)
+        ),
+        _ => escape_html(host),
     }
 }
 

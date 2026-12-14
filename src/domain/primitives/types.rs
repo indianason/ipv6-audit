@@ -45,27 +45,103 @@ pub fn is_synthesized_nat64_aaaa(ip: Ipv6Addr, custom_pref96: Option<[u16; 6]>) 
     false
 }
 
+/// All VNNIC second-level `.vn` public suffixes under Circular 48/2025/TT-BKHCN (Art. 5 & Appendix I)
+/// and Mozilla PSL (Nov 2026): 18 functional SLDs (`.ap.vn`, `.ad.vn`, `.on.vn`, `.io.vn`, `.ai.vn`,
+/// `.id.vn`, etc.) + 64 provincial/municipal administrative SLDs (`.hanoi.vn`, `.hue.vn`, etc.).
+#[inline]
+pub(super) fn is_vnnic_second_level_suffix(second: &str) -> bool {
+    matches!(
+        second,
+        // 18 Functional second-level .vn registries
+        "ac" | "ad"
+            | "ai"
+            | "ap"
+            | "biz"
+            | "com"
+            | "edu"
+            | "gov"
+            | "health"
+            | "id"
+            | "info"
+            | "int"
+            | "io"
+            | "name"
+            | "net"
+            | "on"
+            | "org"
+            | "pro"
+            // 64 Administrative / provincial second-level .vn registries (Appendix I & legacy PSL)
+            | "angiang"
+            | "bacgiang"
+            | "backan"
+            | "baclieu"
+            | "bacninh"
+            | "baria-vungtau"
+            | "bentre"
+            | "binhdinh"
+            | "binhduong"
+            | "binhphuoc"
+            | "binhthuan"
+            | "camau"
+            | "cantho"
+            | "caobang"
+            | "daklak"
+            | "daknong"
+            | "danang"
+            | "dienbien"
+            | "dongnai"
+            | "dongthap"
+            | "gialai"
+            | "hagiang"
+            | "haiduong"
+            | "haiphong"
+            | "hanam"
+            | "hanoi"
+            | "hatinh"
+            | "haugiang"
+            | "hoabinh"
+            | "hue"
+            | "hungyen"
+            | "khanhhoa"
+            | "kiengiang"
+            | "kontum"
+            | "laichau"
+            | "lamdong"
+            | "langson"
+            | "laocai"
+            | "longan"
+            | "namdinh"
+            | "nghean"
+            | "ninhbinh"
+            | "ninhthuan"
+            | "phutho"
+            | "phuyen"
+            | "quangbinh"
+            | "quangnam"
+            | "quangngai"
+            | "quangninh"
+            | "quangtri"
+            | "soctrang"
+            | "sonla"
+            | "tayninh"
+            | "thaibinh"
+            | "thainguyen"
+            | "thanhhoa"
+            | "thanhphohochiminh"
+            | "thuathienhue"
+            | "tiengiang"
+            | "travinh"
+            | "tuyenquang"
+            | "vinhlong"
+            | "vinhphuc"
+            | "yenbai"
+    )
+}
+
 fn is_two_label_public_suffix(second: &str, tld: &str) -> bool {
     match tld {
         // VNNIC Circular 24/2015 & Circular 20/2023 (.vn second-level registries)
-        "vn" => matches!(
-            second,
-            "com"
-                | "net"
-                | "org"
-                | "edu"
-                | "gov"
-                | "int"
-                | "ac"
-                | "biz"
-                | "info"
-                | "name"
-                | "pro"
-                | "health"
-                | "io"
-                | "ai"
-                | "id"
-        ),
+        "vn" => is_vnnic_second_level_suffix(second),
         "sg" | "au" | "my" | "hk" | "tw" | "cn" => {
             matches!(
                 second,
@@ -594,6 +670,19 @@ mod tests {
         assert_eq!(
             zone_apex_for_delegation("app.startup.io.vn"),
             "startup.io.vn"
+        );
+        // Circular 48/2025/TT-BKHCN Nov 2026 suffixes (.ap.vn, .ad.vn, .on.vn, .hue.vn)
+        assert_eq!(zone_apex_for_delegation("new.ap.vn"), "new.ap.vn");
+        assert_eq!(zone_apex_for_delegation("ip6.new.ap.vn"), "new.ap.vn");
+        assert_eq!(zone_apex_for_delegation("reflect.new.ap.vn"), "new.ap.vn");
+        assert_eq!(zone_apex_for_delegation("shop.brand.on.vn"), "brand.on.vn");
+        assert_eq!(
+            zone_apex_for_delegation("media.agency.ad.vn"),
+            "agency.ad.vn"
+        );
+        assert_eq!(
+            zone_apex_for_delegation("dichvucong.hue.vn"),
+            "dichvucong.hue.vn"
         );
     }
 

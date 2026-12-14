@@ -17,6 +17,7 @@ use tracing::{debug, info, warn};
 
 use crate::domain::errors::AuditError;
 
+const OS_DNS_CANARY_TIMEOUT: Duration = Duration::from_millis(250);
 const OS_DNS_BREAKER_COOLDOWN: Duration = Duration::from_secs(60);
 
 static PRIMARY_IS_PUBLIC_ANYCAST: AtomicBool = AtomicBool::new(false);
@@ -32,6 +33,72 @@ fn ensure_fqdn(name: &str) -> Cow<'_, str> {
         Cow::Borrowed(trimmed)
     } else {
         Cow::Owned(format!("{trimmed}."))
+    }
+}
+
+/// Returns `true` strictly for public Internet-routable IPv4 unicast addresses.
+/// Blocks loopback, RFC 1918, OpenStack/cloud IMDS (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`),
+/// benchmarking (`198.18.0.0/15`), documentation, multicast, and reserved ranges.
+#[must_use]
+pub const fn is_publicly_auditable_v4(v4: Ipv4Addr) -> bool {
+    let oct = v4.octets();
+    let is_cgnat = oct[0] == 100 && (oct[1] & 0b1100_0000) == 64;
+    let is_benchmark = oct[0] == 198 && (oct[1] & 0xfe) == 18;
+    let is_ietf_proto = oct[0] == 192 && oct[1] == 0 && oct[2] == 0;
+    let is_this_net = oct[0] == 0;
+    let is_reserved_class_e = oct[0] >= 240;
+
+    !v4.is_private()
+        && !v4.is_loopback()
+        && !v4.is_link_local()
+        && !v4.is_broadcast()
+        && !v4.is_documentation()
+        && !v4.is_unspecified()
+        && !v4.is_multicast()
+        && !is_cgnat
+        && !is_benchmark
+        && !is_ietf_proto
+        && !is_this_net
+        && !is_reserved_class_e
+}
+
+/// Project-Zero anti-SSRF & DNS-rebinding filter applied to every resolved `IpAddr` before socket dial.
+/// Rejects IPv4-mapped IPv6 (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), ULA (`fc00::/7`),
+/// link-local (`fe80::/10`), documentation (`2001:db8::/32`), Teredo, and 6to4 (`2002::/16`) wrapping private IPv4.
+#[must_use]
+pub const fn is_publicly_auditable_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_publicly_auditable_v4(v4),
+        IpAddr::V6(v6) => {
+            let seg = v6.segments();
+            // Must reside inside IANA Global Unicast `2000::/3`
+            if (seg[0] & 0xe000) != 0x2000 {
+                return false;
+            }
+            // Reject documentation (2001:db8::/32), Teredo (2001:0000::/32), BMWG (2001:2::/48), ORCHID (2001:10::/28)
+            if seg[0] == 0x2001 {
+                if seg[1] == 0x0db8 || seg[1] == 0x0000 {
+                    return false;
+                }
+                if seg[1] == 0x0002 && seg[2] == 0x0000 {
+                    return false;
+                }
+                if (seg[1] & 0xfff0) == 0x0010 {
+                    return false;
+                }
+            }
+            // 6to4 (2002::/16): allow only when embedded IPv4 target is publicly auditable
+            if seg[0] == 0x2002 {
+                let embedded_v4 = Ipv4Addr::new(
+                    (seg[1] >> 8) as u8,
+                    (seg[1] & 0xff) as u8,
+                    (seg[2] >> 8) as u8,
+                    (seg[2] & 0xff) as u8,
+                );
+                return is_publicly_auditable_v4(embedded_v4);
+            }
+            true
+        }
     }
 }
 
@@ -104,7 +171,7 @@ pub fn shared_public_anycast_resolver() -> Result<&'static TokioResolver, AuditE
         .map_err(|e| AuditError::NetworkConfigurationError(e.clone()))
 }
 
-/// Builds a tight-timeout OS resolver and verifies it once per process with a 700ms canary (`vn.` NS);
+/// Builds a tight-timeout OS resolver and verifies it once per process with a 250ms canary (`vn.` NS);
 /// promotes the shared Dual-Stack Anycast resolver if OS DNS is dead or blackholed.
 pub async fn build_resilient_resolver() -> Result<TokioResolver, AuditError> {
     static STARTUP_RESOLVER: OnceLock<TokioResolver> = OnceLock::new();
@@ -115,10 +182,8 @@ pub async fn build_resilient_resolver() -> Result<TokioResolver, AuditError> {
     if let Ok(mut os_builder) = TokioResolver::builder_tokio() {
         let opts = os_builder.options_mut();
         opts.timeout = Duration::from_millis(800);
-        // To keep Windows’ dead fec0:0:0:ffff::1..3 stubs never abort
-        // before our local FPT / Viettel IDC router answers.
-        opts.attempts = 2; // increased from 1
-        opts.num_concurrent_reqs = 4; // increased from 2
+        opts.attempts = 2;
+        opts.num_concurrent_reqs = 4;
         opts.edns0 = true;
         opts.try_tcp_on_error = true;
         opts.ip_strategy = LookupIpStrategy::Ipv4AndIpv6;
@@ -126,7 +191,7 @@ pub async fn build_resilient_resolver() -> Result<TokioResolver, AuditError> {
 
         if let Ok(os_resolver) = os_builder.build() {
             let canary = tokio::time::timeout(
-                Duration::from_millis(700),
+                OS_DNS_CANARY_TIMEOUT,
                 os_resolver.lookup("vn.", RecordType::NS),
             )
             .await;
@@ -138,7 +203,7 @@ pub async fn build_resilient_resolver() -> Result<TokioResolver, AuditError> {
             }
 
             warn!(
-                "System OS DNS failed 700ms canary; switching primary resolver to Dual-Stack Anycast (1.1.1.1 / 8.8.8.8 / 9.9.9.9 / IPv6)"
+                "System OS DNS failed 250ms canary; switching primary resolver to Dual-Stack Anycast (1.1.1.1 / 8.8.8.8 / 9.9.9.9 / IPv6)"
             );
         }
     }
@@ -264,7 +329,10 @@ pub(super) async fn check_mx_ipv6(resolver: &TokioResolver, domain: &str) -> boo
             saw_mx = true;
             if resilient_aaaa_lookup(resolver, &exchange)
                 .await
-                .is_ok_and(|ips| !ips.is_empty())
+                .is_ok_and(|ips| {
+                    ips.into_iter()
+                        .any(|ip| is_publicly_auditable_ip(IpAddr::V6(ip)))
+                })
             {
                 return true;
             }
@@ -300,7 +368,10 @@ pub(super) async fn check_ns_ipv6(resolver: &TokioResolver, domain: &str) -> boo
             let ns_target = ns_rdata.0.to_ascii();
             if resilient_aaaa_lookup(resolver, &ns_target)
                 .await
-                .is_ok_and(|ips| !ips.is_empty())
+                .is_ok_and(|ips| {
+                    ips.into_iter()
+                        .any(|ip| is_publicly_auditable_ip(IpAddr::V6(ip)))
+                })
             {
                 return true;
             }
@@ -321,5 +392,47 @@ mod tests {
         ));
         assert!(matches!(ensure_fqdn(""), Cow::Borrowed("")));
         assert_eq!(ensure_fqdn("  viettel.vn ").as_ref(), "viettel.vn.");
+    }
+
+    #[test]
+    fn anti_ssrf_filter_blocks_imds_loopback_mapped_nat64_and_6to4_tunnels() {
+        for forbidden in [
+            "127.0.0.1",
+            "169.254.169.254",
+            "10.0.0.1",
+            "100.64.0.1",
+            "198.18.0.1",
+            "0.0.0.0",
+            "::1",
+            "fe80::1",
+            "fd00:ec2::254",
+            "::ffff:169.254.169.254",
+            "64:ff9b::a9fe:a9fe",
+            "64:ff9b:1::a9fe:a9fe",
+            "2001:db8::1",
+            "2001:0::1",
+            "2002:a9fe:a9fe::1",
+            "2002:7f00:0001::1",
+        ] {
+            let ip: IpAddr = forbidden.parse().expect("valid IP literal");
+            assert!(
+                !is_publicly_auditable_ip(ip),
+                "expected anti-SSRF guard to reject {forbidden}"
+            );
+        }
+
+        for allowed in [
+            "203.119.73.105",
+            "1.1.1.1",
+            "2001:dc8:1:2::25",
+            "2001:ee0:4f9b::1",
+            "2606:4700:4700::1111",
+        ] {
+            let ip: IpAddr = allowed.parse().expect("valid IP literal");
+            assert!(
+                is_publicly_auditable_ip(ip),
+                "expected public IP to pass: {allowed}"
+            );
+        }
     }
 }

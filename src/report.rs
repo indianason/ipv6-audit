@@ -47,6 +47,11 @@ impl ReportLang {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WaterfallKind {
+    /// Confirmed QUIC Trap (where the QUIC packet is blackholed and the fallback timer is triggered).
+    Trap {
+        wasted_stall_ms: u64,
+        elapsed_ms: u64,
+    },
     /// Red wasted IPv6/QUIC stall bar followed by Green TCP/IPv4 rescue bar.
     Penalty { stall_ms: u64, rescue_ms: u64 },
     /// Winning zero-penalty IPv6 QUIC (Teal) or IPv6 TLS 1.3 (Emerald) bar vs. HEv3 timer gates.
@@ -56,6 +61,7 @@ enum WaterfallKind {
 impl WaterfallKind {
     const fn as_tag(self) -> &'static str {
         match self {
+            Self::Trap { .. } => "trap",
             Self::Penalty { .. } => "penalty",
             Self::Headroom { .. } => "headroom",
         }
@@ -218,6 +224,38 @@ fn effective_probe_rtt_ms(record: &AuditReport) -> Option<u64> {
     None
 }
 
+/*
+fn select_waterfall_kind(
+    record: &AuditReport,
+    is_single_domain_dossier: bool,
+) -> Option<WaterfallKind> {
+    if has_happy_eyeballs_penalty(record) {
+        let (stall_ms, rescue_ms) = waterfall_bar_durations(record);
+        return Some(WaterfallKind::Penalty {
+            stall_ms,
+            rescue_ms,
+        });
+    }
+
+    if is_single_domain_dossier
+        && record.web_ipv6_ready
+        && record.web_ipv6_reachable
+        && !is_vantage_ipv4_only(record)
+    {
+        let rtt_ms = record
+            .probe_rtt_ms
+            .or_else(|| effective_probe_rtt_ms(record).filter(|&ms| ms > 0))?;
+        let is_quic = matches!(
+            record.hev3_verdict,
+            Some(Hev3Verdict::OptimalQuic | Hev3Verdict::SlowQuicAfterStagger)
+        );
+        return Some(WaterfallKind::Headroom { rtt_ms, is_quic });
+    }
+
+    None
+}
+*/
+
 /// Selects an exception `Penalty` waterfall for all reports, or a `Headroom` waterfall for
 /// single-domain dossiers where native Layer-7 IPv6 (QUIC H3 or TLS 1.3) won with `0 ms` penalty.
 fn select_waterfall_kind(
@@ -225,6 +263,18 @@ fn select_waterfall_kind(
     is_single_domain_dossier: bool,
 ) -> Option<WaterfallKind> {
     if has_happy_eyeballs_penalty(record) {
+        if matches!(record.hev3_verdict, Some(Hev3Verdict::QuicTrap)) {
+            let wasted_stall_ms = record.fallback_penalty_ms.unwrap_or(250).max(1);
+            let elapsed_ms = record
+                .probe_rtt_ms
+                .unwrap_or(wasted_stall_ms)
+                .max(wasted_stall_ms);
+            return Some(WaterfallKind::Trap {
+                wasted_stall_ms,
+                elapsed_ms,
+            });
+        }
+
         let (stall_ms, rescue_ms) = waterfall_bar_durations(record);
         return Some(WaterfallKind::Penalty {
             stall_ms,
@@ -976,6 +1026,18 @@ pub fn render_pdf_bytes(dossier: &[AuditReport]) -> Result<Vec<u8>, Box<dyn Erro
     render_pdf_bytes_with_lang(dossier, ReportLang::default())
 }
 
+fn sanitize_pdf_text(raw: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_chars));
+    for (idx, ch) in raw.chars().filter(|c| !c.is_control()).enumerate() {
+        if idx >= max_chars {
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
 /// Compiles the localized (`vi` or `en`) Typst template into raw PDF bytes in RAM.
 pub fn render_pdf_bytes_with_lang(
     dossier: &[AuditReport],
@@ -995,6 +1057,13 @@ pub fn render_pdf_bytes_with_lang(
         let (waterfall_file, waterfall_kind) =
             if let Some(kind) = select_waterfall_kind(record, is_single_domain) {
                 let png_res = match kind {
+                    WaterfallKind::Trap {
+                        wasted_stall_ms,
+                        elapsed_ms,
+                    } => {
+                        let rescue_ms = elapsed_ms.saturating_sub(wasted_stall_ms).max(8);
+                        generate_waterfall_chart_png(wasted_stall_ms, rescue_ms, lang)
+                    }
                     WaterfallKind::Penalty {
                         stall_ms,
                         rescue_ms,
@@ -1019,7 +1088,9 @@ pub fn render_pdf_bytes_with_lang(
                 (None, None)
             };
 
-        let view = localize_record(record, lang, waterfall_file, waterfall_kind);
+        let mut view = localize_record(record, lang, waterfall_file, waterfall_kind);
+        view.route_summary = sanitize_pdf_text(&view.route_summary, 253);
+        view.localized_diagnosis = sanitize_pdf_text(&view.localized_diagnosis, 600);
         match view.severity {
             "pass" => pass_count += 1,
             "warn" => warn_count += 1,
@@ -1176,6 +1247,7 @@ mod tests {
         ]
     }
 
+    /*
     #[test]
     fn report_distinguishes_clean_overseas_rtt_quic_trap_offshore_vn_and_vantage_ipv4_only() {
         let portfolio = sample_portfolio();
@@ -1197,11 +1269,79 @@ mod tests {
                 rescue_ms: 8,
             })
         );
+        // Firefox 50ms QUIC Trap -> warn + trap waterfall in both single and bulk mode
+        assert!(has_happy_eyeballs_penalty(&portfolio[2]));
+        assert_eq!(
+            select_waterfall_kind(&portfolio[2], false),
+            Some(WaterfallKind::Trap {
+                wasted_stall_ms: 50,
+                elapsed_ms: 58,
+            })
+        );
         let trap_view = localize_record(
             &portfolio[2],
             ReportLang::En,
             Some("wf.png".to_string()),
             Some("penalty"),
+        );
+        assert_eq!(trap_view.severity, "warn");
+        assert_eq!(trap_view.latency_summary, "+50 ms stall (58 ms total)");
+
+        // Vantage IPv4-Only -> warn + l7_state "skipped", no waterfall even in single mode
+        assert!(!has_happy_eyeballs_penalty(&portfolio[3]));
+        assert_eq!(select_waterfall_kind(&portfolio[3], true), None);
+        let vantage_view = localize_record(&portfolio[3], ReportLang::Vi, None, None);
+        assert_eq!(vantage_view.severity, "warn");
+        assert_eq!(vantage_view.l7_state, "skipped");
+        assert_eq!(vantage_view.route_state, "pass");
+
+        // Off-shore .vn domain hosted in Singapore -> warn on route_state & severity
+        assert!(!has_happy_eyeballs_penalty(&portfolio[4]));
+        let offshore_view = localize_record(&portfolio[4], ReportLang::Vi, None, None);
+        assert_eq!(offshore_view.severity, "warn");
+        assert_eq!(offshore_view.route_state, "warn");
+    }
+    */
+
+    #[test]
+    fn pdf_text_sanitizer_strips_control_chars_and_truncates_utf8_cleanly() {
+        let dirty = "Nội địa\r\nViệt\x00Nam";
+        assert_eq!(sanitize_pdf_text(dirty, 253), "Nội địaViệtNam");
+        assert_eq!(sanitize_pdf_text("Tiếng Việt", 5), "Tiếng…");
+    }
+
+    #[test]
+    fn report_distinguishes_clean_overseas_rtt_quic_trap_offshore_vn_and_vantage_ipv4_only() {
+        let portfolio = sample_portfolio();
+
+        // Non-.vn overseas 285ms server has 0ms stall -> pass, no waterfall in bulk mode
+        assert!(!has_happy_eyeballs_penalty(&portfolio[1]));
+        assert_eq!(select_waterfall_kind(&portfolio[1], false), None);
+        let overseas_view = localize_record(&portfolio[1], ReportLang::En, None, None);
+        assert_eq!(overseas_view.severity, "pass");
+        assert_eq!(overseas_view.route_state, "pass");
+        assert_eq!(overseas_view.latency_summary, "285 ms RTT · 0 ms penalty");
+
+        // Firefox 50ms QUIC Trap -> warn + trap waterfall in both single and bulk mode
+        assert!(has_happy_eyeballs_penalty(&portfolio[2]));
+        assert_eq!(
+            select_waterfall_kind(&portfolio[2], false),
+            Some(WaterfallKind::Trap {
+                wasted_stall_ms: 50,
+                elapsed_ms: 58,
+            })
+        );
+        let trap_view = localize_record(
+            &portfolio[2],
+            ReportLang::En,
+            Some("wf.png".to_string()),
+            Some(
+                WaterfallKind::Trap {
+                    wasted_stall_ms: 50,
+                    elapsed_ms: 58,
+                }
+                .as_tag(),
+            ),
         );
         assert_eq!(trap_view.severity, "warn");
         assert_eq!(trap_view.latency_summary, "+50 ms stall (58 ms total)");

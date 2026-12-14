@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use quinn::{ClientConfig, Connection, Endpoint, IdleTimeout, TransportConfig, VarInt};
+use tokio::sync::{Semaphore, SemaphorePermit};
 use tracing::{info, instrument};
 
 use crate::domain::errors::AuditError;
@@ -145,6 +146,32 @@ pub async fn execute_quic_audit(
     // Immediately release remote & local endpoint slab state during high-concurrency scans
     connection.close(VarInt::from_u32(0), b"ipv6_audit_ok");
     Ok(connection)
+}
+
+/// Caps concurrent in-flight UDP/443 post-quantum (`X25519MLKEM768` 2-datagram) handshakes at 6
+/// so `--concurrency 16` bulk CLI scans never overflow residential GPON/Wi-Fi UDP uplink queues.
+/// Acquired BEFORE HEv3 timers start so wire-RTT measurements remain 100% undistorted.
+pub async fn acquire_quic_handshake_permit() -> SemaphorePermit<'static> {
+    static QUIC_BULKHEAD: OnceLock<Semaphore> = OnceLock::new();
+    QUIC_BULKHEAD
+        .get_or_init(|| Semaphore::new(6))
+        .acquire()
+        .await
+        .expect("static QUIC_BULKHEAD semaphore is never closed")
+}
+
+/// Runs a confirmative UDP/443 HTTP/3 probe on a fresh ephemeral `[::]:0` UDP socket, avoiding
+/// any wedged NAT/conntrack 5-tuple from a cancelled HEv3 race attempt while reusing the cached
+/// `OnceLock` TLS/transport `ClientConfig`.
+#[instrument(fields(target_ip = %target_addr.ip(), domain = %domain.as_str()))]
+pub async fn execute_fresh_socket_quic_audit(
+    target_addr: SocketAddr,
+    domain: &ValidatedDomain,
+) -> Result<Connection, AuditError> {
+    let endpoint = build_shared_ipv6_quic_endpoint()?;
+    let result = execute_quic_audit(&endpoint, target_addr, domain).await;
+    endpoint.close(VarInt::from_u32(0), b"confirm_done");
+    result
 }
 
 #[cfg(test)]

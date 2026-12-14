@@ -19,7 +19,8 @@ use tracing::{debug, info, warn};
 
 use super::hev3::has_vantage_ipv6_egress;
 use super::resolver::{
-    resilient_a_lookup, resilient_aaaa_lookup, resilient_dns_lookup, shared_public_anycast_resolver,
+    is_publicly_auditable_ip, resilient_a_lookup, resilient_aaaa_lookup, resilient_dns_lookup,
+    shared_public_anycast_resolver,
 };
 use super::types::zone_apex_for_delegation;
 
@@ -27,6 +28,7 @@ type TldServerCache = RwLock<HashMap<String, (Vec<SocketAddr>, Instant)>>;
 type GlueZoneCache = RwLock<HashMap<String, (bool, Instant)>>;
 
 const TLD_QUERY_TIMEOUT: Duration = Duration::from_millis(1500);
+const MAX_TCP_DNS_RESPONSE_BYTES: usize = 4096;
 const MAX_GLUE_BAILIWICK_DEPTH: u8 = 3;
 const TLD_CACHE_TTL: Duration = Duration::from_secs(600);
 const GLUE_CACHE_TTL: Duration = Duration::from_secs(60);
@@ -81,8 +83,10 @@ pub fn evaluate_referral_message(zone: &str, msg: &Message) -> ReferralEvaluatio
 
     let mut glued_v6_hosts = BTreeSet::new();
     for record in msg.additionals.iter().chain(msg.answers.iter()) {
-        if matches!(&record.data, RData::AAAA(_)) {
-            glued_v6_hosts.insert(normalize_dns_name(&record.name.to_string()));
+        if let RData::AAAA(aaaa) = &record.data {
+            if is_publicly_auditable_ip(IpAddr::V6(aaaa.0)) {
+                glued_v6_hosts.insert(normalize_dns_name(&record.name.to_string()));
+            }
         }
     }
 
@@ -160,6 +164,11 @@ async fn send_tcp_dns_query(
         let resp_len = usize::from(u16::from_be_bytes(resp_len_buf));
         if resp_len == 0 {
             return Err("TCP/53 empty DNS response".to_string());
+        }
+        if resp_len > MAX_TCP_DNS_RESPONSE_BYTES {
+            return Err(format!(
+                "TCP/53 DNS response length {resp_len} exceeds {MAX_TCP_DNS_RESPONSE_BYTES}B cap"
+            ));
         }
 
         let mut resp_buf = vec![0u8; resp_len];
@@ -273,148 +282,6 @@ async fn store_cached_glue(zone: String, verdict: bool) {
     guard.insert(zone, (verdict, Instant::now()));
 }
 
-/*
-fn bootstrap_tld_servers(parent: &str) -> Vec<SocketAddr> {
-    let raw: &[&str] = match parent {
-        "vn" | "com.vn" | "net.vn" | "org.vn" | "gov.vn" | "edu.vn" | "biz.vn" | "ac.vn"
-        | "info.vn" | "pro.vn" | "health.vn" | "name.vn" | "io.vn" | "ai.vn" | "id.vn" => &[
-            "[2001:dc8:8000:2::105]:53",
-            "[2001:678:4::12]:53",
-            "[2001:dc8:1:2::105]:53",
-            "194.0.1.18:53",
-        ],
-        "com" | "net" => &[
-            "[2001:500:856e::30]:53",
-            "[2001:503:a83e::2:30]:53",
-            "[2001:503:231d::2:30]:53",
-            "192.5.6.30:53",
-        ],
-        "org" => &["[2001:500:e::1]:53", "[2001:500:c::1]:53", "199.19.56.1:53"],
-        "gov" => &[
-            "[2001:500:48::1]:53",
-            "[2001:503:c27::2:30]:53",
-            "192.5.6.30:53",
-        ],
-        _ => &[],
-    };
-    raw.iter().filter_map(|s| s.parse().ok()).collect()
-}
-
-/// Walks upward from `zone` (e.g. `vcb.com.vn` -> `com.vn` -> `vn`) with 10-minute TLD caching.
-async fn discover_parent_tld_servers(
-    resolver: &TokioResolver,
-    zone: &str,
-) -> Vec<(String, Vec<SocketAddr>)> {
-    let mut candidates = Vec::new();
-    let mut cursor = zone;
-
-    while let Some((_, parent)) = cursor.split_once('.') {
-        cursor = parent;
-        if parent.is_empty() {
-            break;
-        }
-
-        if let Some(cached) = lookup_cached_tld_servers(parent).await {
-            candidates.push((parent.to_string(), cached));
-            continue;
-        }
-
-        let parent_fqdn = format!("{parent}.");
-
-        /*
-        let ns_lookup = match resilient_dns_lookup(resolver, &parent_fqdn, RecordType::NS).await {
-            Ok(Some(r)) => Some(r),
-            _ => {
-                tokio::time::sleep(Duration::from_millis(35)).await;
-                resilient_dns_lookup(resolver, &parent_fqdn, RecordType::NS)
-                    .await
-                    .ok()
-                    .flatten()
-            }
-        };
-        */
-
-        let mut ns_lookup = match resilient_dns_lookup(resolver, &parent_fqdn, RecordType::NS).await
-        {
-            Ok(Some(r)) => Some(r),
-            _ => None,
-        };
-
-        // Home GPON routers often strip bare foreign TLD `NS` queries (e.g. `gov.`, `de.`, `ai.`)
-        // as empty `NoRecordsFound` (`Ok(None)`). Query public Anycast directly on empty TLD NS:
-        if ns_lookup.is_none() {
-            if let Ok(anycast) = shared_public_anycast_resolver() {
-                ns_lookup = tokio::time::timeout(
-                    Duration::from_millis(1200),
-                    anycast.lookup(&parent_fqdn, RecordType::NS),
-                )
-                .await
-                .ok()
-                .and_then(Result::ok);
-            }
-        }
-
-        let mut v6_addrs = Vec::new();
-        let mut v4_addrs = Vec::new();
-
-        if let Some(ns_records) = ns_lookup {
-            for record in ns_records.answers().iter().take(4) {
-                if let RData::NS(ns_rdata) = &record.data {
-                    let ns_target = ns_rdata.0.to_ascii();
-                    let (v6_res, v4_res) = tokio::join!(
-                        resilient_aaaa_lookup(resolver, &ns_target),
-                        resilient_a_lookup(resolver, &ns_target),
-                    );
-
-                    if let Ok(v6_ips) = v6_res {
-                        for ip in v6_ips {
-                            let sock = SocketAddr::new(IpAddr::V6(ip), 53);
-                            if !v6_addrs.contains(&sock) {
-                                v6_addrs.push(sock);
-                            }
-                        }
-                    }
-                    if let Ok(v4_ips) = v4_res {
-                        for ip in v4_ips {
-                            let sock = SocketAddr::new(IpAddr::V4(ip), 53);
-                            if !v4_addrs.contains(&sock) {
-                                v4_addrs.push(sock);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if !v6_addrs.is_empty() {
-            let mut ordered = Vec::with_capacity(4);
-            ordered.extend(v6_addrs.into_iter().take(2));
-            ordered.extend(v4_addrs.into_iter().take(2));
-            store_cached_tld_servers(parent, ordered.clone()).await;
-            candidates.push((parent.to_string(), ordered));
-            continue;
-        }
-
-        let bootstrap = bootstrap_tld_servers(parent);
-        if !bootstrap.is_empty() {
-            debug!(
-                zone,
-                parent, "Using authoritative TLD IPv6 bootstrap servers after local DNS miss"
-            );
-            store_cached_tld_servers(parent, bootstrap.clone()).await;
-            candidates.push((parent.to_string(), bootstrap));
-        } else {
-            warn!(
-                zone,
-                parent, "Parent TLD registry lacks IPv6 nameserver endpoints"
-            );
-        }
-    }
-
-    candidates
-}
-*/
-
 /// Permanent IANA Root Server Anycast endpoints (`K`, `F`, `L`, `A` — mirrored at VNIX Hanoi/HCMC).
 const IANA_ROOT_SERVERS_V6: &[&str] = &[
     "[2001:7fd::1]:53",         // k.root-servers.net (RIPE NCC)
@@ -430,9 +297,9 @@ const IANA_ROOT_SERVERS_V4: &[&str] = &[
     "198.41.0.4:53",   // a.root-servers.net
 ];
 
+/*
 /// Sovereign fast-path ONLY for Vietnam `.vn` & VNNIC second-level zones (`.com.vn`, `.gov.vn`,
-/// `.io.vn`, `.ai.vn`, `.id.vn`, etc., which are served directly by VNNIC `b..g.dns-servers.vn`
-/// rather than the IANA root zone). Updated to current IANA `.vn` glue IPs.
+/// `.io.vn`, `.ai.vn`, `.id.vn`, etc., served directly by VNNIC `b..g.dns-servers.vn`).
 fn bootstrap_vnnic_servers(parent: &str) -> Vec<SocketAddr> {
     let raw: &[&str] = match parent {
         "vn" | "com.vn" | "net.vn" | "org.vn" | "gov.vn" | "edu.vn" | "biz.vn" | "ac.vn"
@@ -445,6 +312,31 @@ fn bootstrap_vnnic_servers(parent: &str) -> Vec<SocketAddr> {
             "203.119.60.105:53",           // e.dns-servers.vn (IPv4)
         ],
         _ => &[],
+    };
+    raw.iter().filter_map(|s| s.parse().ok()).collect()
+}
+*/
+
+/// Sovereign fast-path ONLY for Vietnam `.vn` & all VNNIC second-level zones (`.ap.vn`, `.ad.vn`,
+/// `.on.vn`, `.com.vn`, `.gov.vn`, `.io.vn`, `.ai.vn`, `.id.vn`, provincial `.vn`, etc.) served
+/// directly by VNNIC `b..g.dns-servers.vn`.
+fn bootstrap_vnnic_servers(parent: &str) -> Vec<SocketAddr> {
+    let is_vnnic_zone = parent == "vn"
+        || parent
+            .strip_suffix(".vn")
+            .is_some_and(super::types::is_vnnic_second_level_suffix);
+
+    let raw: &[&str] = if is_vnnic_zone {
+        &[
+            "[2001:dc8:1:2::105]:53",      // b.dns-servers.vn
+            "[2001:dc8:8000:2::105]:53",   // d.dns-servers.vn
+            "[2001:dc8:1000:2::105]:53",   // e.dns-servers.vn
+            "[2001:500:14:6115:ad::1]:53", // g.dns-servers.vn
+            "203.119.73.105:53",           // b.dns-servers.vn (IPv4)
+            "203.119.60.105:53",           // e.dns-servers.vn (IPv4)
+        ]
+    } else {
+        &[]
     };
     raw.iter().filter_map(|s| s.parse().ok()).collect()
 }
@@ -482,13 +374,13 @@ pub(super) fn extract_tld_servers_from_root_referral(tld: &str, msg: &Message) -
             continue;
         }
         match &record.data {
-            RData::AAAA(aaaa) => {
+            RData::AAAA(aaaa) if is_publicly_auditable_ip(IpAddr::V6(aaaa.0)) => {
                 let sock = SocketAddr::new(IpAddr::V6(aaaa.0), 53);
                 if !v6_addrs.contains(&sock) {
                     v6_addrs.push(sock);
                 }
             }
-            RData::A(a) => {
+            RData::A(a) if is_publicly_auditable_ip(IpAddr::V4(a.0)) => {
                 let sock = SocketAddr::new(IpAddr::V4(a.0), 53);
                 if !v4_addrs.contains(&sock) {
                     v4_addrs.push(sock);
@@ -508,8 +400,7 @@ pub(super) fn extract_tld_servers_from_root_referral(tld: &str, msg: &Message) -
     ordered
 }
 
-/// Queries IANA Root Servers (`RD = 0`) to discover live authoritative TLD servers for ANY global TLD
-/// (`gov`, `edu`, `biz`, `ac`, `info`, `pro`, `io`, `ai`, `id`, `sap`, `dev`, `de`, `jp`, `sg`, etc.).
+/// Queries IANA Root Servers (`RD = 0`) to discover live authoritative TLD servers for ANY global TLD.
 async fn discover_tld_from_iana_root(tld: &str, can_use_v6_wire: bool) -> Vec<SocketAddr> {
     if tld.contains('.') {
         return Vec::new();
@@ -575,7 +466,6 @@ async fn discover_parent_tld_servers(
             _ => None,
         };
 
-        // Home GPON routers often return empty `NoRecordsFound` for bare TLD `NS` queries (`gov.`, `ai.`, `io.`).
         if ns_lookup.is_none() {
             if let Ok(anycast) = shared_public_anycast_resolver() {
                 ns_lookup = tokio::time::timeout(
@@ -602,17 +492,21 @@ async fn discover_parent_tld_servers(
 
                     if let Ok(v6_ips) = v6_res {
                         for ip in v6_ips {
-                            let sock = SocketAddr::new(IpAddr::V6(ip), 53);
-                            if !v6_addrs.contains(&sock) {
-                                v6_addrs.push(sock);
+                            if is_publicly_auditable_ip(IpAddr::V6(ip)) {
+                                let sock = SocketAddr::new(IpAddr::V6(ip), 53);
+                                if !v6_addrs.contains(&sock) {
+                                    v6_addrs.push(sock);
+                                }
                             }
                         }
                     }
                     if let Ok(v4_ips) = v4_res {
                         for ip in v4_ips {
-                            let sock = SocketAddr::new(IpAddr::V4(ip), 53);
-                            if !v4_addrs.contains(&sock) {
-                                v4_addrs.push(sock);
+                            if is_publicly_auditable_ip(IpAddr::V4(ip)) {
+                                let sock = SocketAddr::new(IpAddr::V4(ip), 53);
+                                if !v4_addrs.contains(&sock) {
+                                    v4_addrs.push(sock);
+                                }
                             }
                         }
                     }
@@ -629,7 +523,6 @@ async fn discover_parent_tld_servers(
             continue;
         }
 
-        // Universal fallback 1: Direct IANA Root referral (handles ALL 1,440+ global TLDs dynamically)
         let root_discovered = discover_tld_from_iana_root(parent, can_use_v6_wire).await;
         if !root_discovered.is_empty() {
             store_cached_tld_servers(parent, root_discovered.clone()).await;
@@ -637,7 +530,6 @@ async fn discover_parent_tld_servers(
             continue;
         }
 
-        // Sovereign fallback 2: VNNIC `.vn` & second-level `.vn` zones (`com.vn`, `gov.vn`, `io.vn`, `ai.vn`, `id.vn`)
         let vn_bootstrap = bootstrap_vnnic_servers(parent);
         if !vn_bootstrap.is_empty() {
             debug!(
@@ -659,13 +551,18 @@ async fn discover_parent_tld_servers(
 
 async fn evaluate_zone_glue_uncached(
     resolver: &TokioResolver,
+    audited_domain: &str,
     zone: &str,
+    via_ns_host: Option<&str>,
     depth: u8,
     visited: &mut BTreeSet<String>,
 ) -> (bool, bool) {
     let parent_levels = discover_parent_tld_servers(resolver, zone).await;
     if parent_levels.is_empty() {
-        warn!(zone, "Unable to locate IPv6-capable parent TLD nameservers");
+        warn!(
+            audited_domain,
+            zone, depth, "Unable to locate IPv6-capable parent TLD nameservers"
+        );
         return (false, false);
     }
 
@@ -686,7 +583,7 @@ async fn evaluate_zone_glue_uncached(
             {
                 Ok(m) => m,
                 Err(err) => {
-                    debug!(%server, zone, error = %err, "Parent TLD query attempt failed");
+                    debug!(%server, audited_domain, zone, error = %err, "Parent TLD query attempt failed");
                     continue;
                 }
             };
@@ -694,8 +591,11 @@ async fn evaluate_zone_glue_uncached(
             match evaluate_referral_message(zone, &msg) {
                 ReferralEvaluation::GluedInReferral => {
                     info!(
+                        audited_domain,
                         zone,
                         parent_zone,
+                        ns_host = via_ns_host.unwrap_or("<in-bailiwick>"),
+                        depth,
                         %server,
                         "Verified IPv6 AAAA Glue Record in parent TLD referral"
                     );
@@ -703,8 +603,11 @@ async fn evaluate_zone_glue_uncached(
                 }
                 ReferralEvaluation::MissingRequiredGlue => {
                     warn!(
+                        audited_domain,
                         zone,
                         parent_zone,
+                        ns_host = via_ns_host.unwrap_or("<in-bailiwick>"),
+                        depth,
                         %server,
                         "Parent TLD referral lacks required in-bailiwick IPv6 AAAA Glue"
                     );
@@ -713,6 +616,7 @@ async fn evaluate_zone_glue_uncached(
                 ReferralEvaluation::NeedsOutOfBailiwickCheck(external_ns_list) => {
                     if depth >= MAX_GLUE_BAILIWICK_DEPTH {
                         warn!(
+                            audited_domain,
                             zone,
                             depth,
                             "Exceeded max out-of-bailiwick delegation depth without IPv6 glue"
@@ -721,23 +625,35 @@ async fn evaluate_zone_glue_uncached(
                     }
 
                     let mut any_child_cycled = false;
+                    let checked_ns_summary = external_ns_list.join(",");
                     for ns_host in external_ns_list {
                         let ns_fqdn = format!("{ns_host}.");
-                        let has_aaaa = resilient_aaaa_lookup(resolver, &ns_fqdn)
-                            .await
-                            .is_ok_and(|ips| !ips.is_empty());
+                        let has_aaaa =
+                            resilient_aaaa_lookup(resolver, &ns_fqdn)
+                                .await
+                                .is_ok_and(|ips| {
+                                    ips.into_iter()
+                                        .any(|ip| is_publicly_auditable_ip(IpAddr::V6(ip)))
+                                });
                         if !has_aaaa {
                             continue;
                         }
 
                         let ns_apex = normalize_dns_name(zone_apex_for_delegation(&ns_host));
                         if ns_apex != zone {
-                            let (child_ok, child_cycled) =
-                                verify_glue_records_inner(resolver, &ns_apex, depth + 1, visited)
-                                    .await;
+                            let (child_ok, child_cycled) = verify_glue_records_inner(
+                                resolver,
+                                audited_domain,
+                                &ns_apex,
+                                Some(&ns_host),
+                                depth + 1,
+                                visited,
+                            )
+                            .await;
 
                             if child_ok {
                                 info!(
+                                    audited_domain,
                                     zone,
                                     ns_host,
                                     ns_apex,
@@ -751,8 +667,12 @@ async fn evaluate_zone_glue_uncached(
                     }
 
                     warn!(
+                        audited_domain,
                         zone,
-                        parent_zone, "Out-of-bailiwick nameservers lack complete IPv6 glue chain"
+                        parent_zone,
+                        ns_hosts = %checked_ns_summary,
+                        depth,
+                        "Out-of-bailiwick nameservers lack complete IPv6 glue chain"
                     );
                     return (false, any_child_cycled);
                 }
@@ -762,15 +682,17 @@ async fn evaluate_zone_glue_uncached(
     }
 
     warn!(
-        zone,
-        "Domain lacks verifiable IPv6 delegation at parent TLD registry"
+        audited_domain,
+        zone, depth, "Domain lacks verifiable IPv6 delegation at parent TLD registry"
     );
     (false, false)
 }
 
 fn verify_glue_records_inner<'a>(
     resolver: &'a TokioResolver,
+    audited_domain: &'a str,
     domain: &'a str,
+    via_ns_host: Option<&'a str>,
     depth: u8,
     visited: &'a mut BTreeSet<String>,
 ) -> Pin<Box<dyn Future<Output = (bool, bool)> + Send + 'a>> {
@@ -781,20 +703,30 @@ fn verify_glue_records_inner<'a>(
         }
 
         if let Some(cached_verdict) = lookup_cached_glue(&zone).await {
-            debug!(zone, depth, cached_verdict, "Glue zone cache hit");
+            debug!(
+                audited_domain,
+                zone, depth, cached_verdict, "Glue zone cache hit"
+            );
             return (cached_verdict, false);
         }
 
         if !visited.insert(zone.clone()) {
             debug!(
-                zone,
-                depth, "Detected cyclic out-of-bailiwick NS delegation; breaking loop"
+                audited_domain,
+                zone, depth, "Detected cyclic out-of-bailiwick NS delegation; breaking loop"
             );
             return (false, true);
         }
 
-        let (verdict, hit_cycle) =
-            evaluate_zone_glue_uncached(resolver, &zone, depth, visited).await;
+        let (verdict, hit_cycle) = evaluate_zone_glue_uncached(
+            resolver,
+            audited_domain,
+            &zone,
+            via_ns_host,
+            depth,
+            visited,
+        )
+        .await;
 
         visited.remove(&zone);
 
@@ -808,14 +740,22 @@ fn verify_glue_records_inner<'a>(
 
 /// Queries the authoritative parent TLD registry directly (`RD = 0`) to verify IPv6 Glue delegation.
 pub async fn verify_glue_records(resolver: &TokioResolver, domain: &str) -> bool {
+    let clean_target = normalize_dns_name(domain);
     info!(
-        domain,
+        domain = %clean_target,
         "Executing Deep Glue Record Trace to parent registry..."
     );
     let mut visited = BTreeSet::new();
-    verify_glue_records_inner(resolver, domain, 0, &mut visited)
-        .await
-        .0
+    verify_glue_records_inner(
+        resolver,
+        &clean_target,
+        &clean_target,
+        None,
+        0,
+        &mut visited,
+    )
+    .await
+    .0
 }
 
 #[cfg(test)]
@@ -886,6 +826,58 @@ mod tests {
         assert_eq!(
             evaluate_referral_message("vinamax.com.vn", &msg),
             ReferralEvaluation::NeedsOutOfBailiwickCheck(vec!["ada.ns.cloudflare.com".to_string()])
+        );
+    }
+
+    /*
+    #[tokio::test]
+    async fn tcp_dns_rejects_oversized_response_above_4096_bytes() {
+        let tcp_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = tcp_listener.local_addr().unwrap();
+
+        tokio::spawn(async move {
+            let (mut stream, _) = tcp_listener.accept().await.unwrap();
+            let mut qhdr = [0u8; 2];
+            let _ = stream.read_exact(&mut qhdr).await;
+            // Advertise a malicious 16,384-byte response frame
+            let _ = stream.write_all(&16384u16.to_be_bytes()).await;
+        });
+
+        let wire = build_referral_query_bytes("viettel.vn", 0x2222).unwrap();
+        let err = send_tcp_dns_query(addr, &wire, 0x2222, Duration::from_secs(1))
+            .await
+            .expect_err("oversized TCP/53 frame must be rejected before allocation");
+        assert!(err.contains("4096B cap"));
+    }
+    */
+
+    #[tokio::test]
+    async fn tcp_dns_rejects_oversized_response_above_4096_bytes() {
+        let tcp_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = tcp_listener.local_addr().unwrap();
+
+        tokio::spawn(async move {
+            let (mut stream, _) = tcp_listener.accept().await.unwrap();
+            let mut qhdr = [0u8; 2];
+            stream.read_exact(&mut qhdr).await.unwrap();
+            let qlen = usize::from(u16::from_be_bytes(qhdr));
+            let mut qbuf = vec![0u8; qlen];
+            stream.read_exact(&mut qbuf).await.unwrap();
+
+            // Advertise a malicious 16,384-byte response frame, half-close write side,
+            // and wait for client rejection so Winsock never sends an abortive TCP RST.
+            stream.write_all(&16384u16.to_be_bytes()).await.unwrap();
+            let _ = stream.shutdown().await;
+            let _ = stream.read(&mut [0u8; 1]).await;
+        });
+
+        let wire = build_referral_query_bytes("viettel.vn", 0x2222).unwrap();
+        let err = send_tcp_dns_query(addr, &wire, 0x2222, Duration::from_secs(1))
+            .await
+            .expect_err("oversized TCP/53 frame must be rejected before allocation");
+        assert!(
+            err.contains("4096B cap"),
+            "unexpected TCP/53 error message: {err}"
         );
     }
 
