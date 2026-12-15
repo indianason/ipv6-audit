@@ -1,5 +1,7 @@
 // src/lib.rs
 
+pub mod batch;
+pub mod diagnostics;
 pub mod domain;
 pub mod dto;
 pub mod engine;
