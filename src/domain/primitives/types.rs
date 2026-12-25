@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::errors::AuditError;
 use crate::domain::locality::RouteLocalityReport;
 use crate::domain::metrics::RollingWindowMetrics;
+use crate::domain::pqc::DualStackPqcMatrix;
 
 /// IETF `draft-ietf-happy-happyeyeballs-v3-06` §4.1, §4.2 & §10:
 /// Recommended `Resolution Delay` lowered from 50ms (RFC 8305) to 25ms.
@@ -21,6 +22,31 @@ pub const MAX_HTTPS_ALIAS_HOPS: usize = 2;
 pub fn is_global_unicast_ipv6(v6: Ipv6Addr) -> bool {
     let seg = v6.segments();
     (seg[0] & 0xe000) == 0x2000 && !(seg[0] == 0x2001 && seg[1] == 0x0db8)
+}
+
+/// True only for publicly routable IPv4 unicast targets (RFC 6890), blocking RFC 1918 LANs,
+/// loopback (`127.0.0.0/8`), CGNAT (`100.64.0.0/10`), cloud IMDS/link-local (`169.254.0.0/16`),
+/// benchmarking (`198.18.0.0/15`), TEST-NET documentation blocks, and multicast/reserved ranges.
+#[inline]
+#[must_use]
+pub const fn is_publicly_auditable_ipv4(v4: Ipv4Addr) -> bool {
+    match v4.octets() {
+        [0, ..]
+        | [10, ..]
+        | [127, ..]
+        | [169, 254, ..]
+        | [192, 0, 0, ..]
+        | [192, 0, 2, ..]
+        | [192, 88, 99, ..]
+        | [192, 168, ..]
+        | [198, 18 | 19, ..]
+        | [198, 51, 100, ..]
+        | [203, 0, 113, ..]
+        | [224..=255, ..] => false,
+        [100, b, ..] if (b & 0b1100_0000) == 0b0100_0000 => false,
+        [172, b, ..] if b >= 16 && b <= 31 => false,
+        _ => true,
+    }
 }
 
 /// RFC 6052 §2.1 (`64:ff9b::/96` Well-Known Prefix) & RFC 8215 (`64:ff9b:1::/48` Local-Use NAT64).
@@ -565,6 +591,8 @@ pub struct DomainReport {
     pub hev3_race: Option<Hev3RaceMetrics>,
     pub rolling_metrics: Option<RollingWindowMetrics>,
     pub route_locality: Option<RouteLocalityReport>,
+    #[serde(default)]
+    pub pqc_matrix: Option<DualStackPqcMatrix>, // New for Post-Quantum Cryptography.
 }
 
 #[cfg(test)]

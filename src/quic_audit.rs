@@ -1,23 +1,108 @@
 // src/quic_audit.rs
 
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use quinn::{ClientConfig, Connection, Endpoint, IdleTimeout, TransportConfig, VarInt};
+use rustls::crypto::CryptoProvider;
 use tokio::sync::{Semaphore, SemaphorePermit};
 use tracing::{info, instrument};
 
 use crate::domain::errors::AuditError;
+use crate::domain::pqc::{NegotiatedKemLeg, TcvnKemStanding};
 use crate::domain::primitives::ValidatedDomain;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuicPqcProbeOutcome {
+    Negotiated {
+        leg: NegotiatedKemLeg,
+        cert_chain_bytes: usize,
+    },
+    PqcPmtudBlackhole,
+    Unreachable,
+}
+
+const fn browser_group_priority(codepoint: u16) -> u8 {
+    match codepoint {
+        0x11EC => 0, // X25519MLKEM768
+        0x001D => 1, // X25519
+        0x0017 => 2, // secp256r1
+        0x0018 => 3, // secp384r1
+        0x11EB => 4, // SecP256r1MLKEM768
+        0x11ED => 5, // SecP384r1MLKEM1024
+        _ => 10,
+    }
+}
+
+/// Ensures browser-accurate `[X25519MLKEM768, X25519, secp256r1, secp384r1]` ordering across
+/// `rustls 0.23.48` and `0.23.49+` (preventing artificial P-384 HelloRetryRequest round trips).
+pub fn browser_accurate_aws_lc_provider() -> Arc<CryptoProvider> {
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    provider
+        .kx_groups
+        .sort_by_key(|g| browser_group_priority(u16::from(g.name())));
+    Arc::new(provider)
+}
+
+fn load_shared_root_store() -> Result<Arc<rustls::RootCertStore>, String> {
+    static ROOTS: OnceLock<Result<Arc<rustls::RootCertStore>, String>> = OnceLock::new();
+    ROOTS
+        .get_or_init(|| {
+            let mut root_store = rustls::RootCertStore::empty();
+            let cert_result = rustls_native_certs::load_native_certs();
+            if !cert_result.errors.is_empty() {
+                tracing::warn!(
+                    error_count = cert_result.errors.len(),
+                    "Ignored unreadable entries in OS certificate store"
+                );
+            }
+            for cert in cert_result.certs {
+                let _ = root_store.add(cert);
+            }
+            if root_store.is_empty() {
+                return Err(format!(
+                    "OS root certificate store is empty (errors: {:?})",
+                    cert_result.errors
+                ));
+            }
+            Ok(Arc::new(root_store))
+        })
+        .clone()
+}
+
+fn build_quic_config_from_provider(provider: Arc<CryptoProvider>) -> Result<ClientConfig, String> {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let roots = load_shared_root_store()?;
+
+    let mut tls_config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| e.to_string())?
+        .with_root_certificates((*roots).clone())
+        .with_no_client_auth();
+    tls_config.alpn_protocols = vec![b"h3".to_vec()];
+
+    let quic_crypto =
+        quinn::crypto::rustls::QuicClientConfig::try_from(tls_config).map_err(|e| e.to_string())?;
+
+    let mut transport = TransportConfig::default();
+    transport.initial_rtt(Duration::from_millis(85));
+    let idle_timeout = IdleTimeout::try_from(Duration::from_secs(5))
+        .map_err(|e| format!("invalid QUIC 5s idle timeout: {e}"))?;
+    transport.max_idle_timeout(Some(idle_timeout));
+    transport.keep_alive_interval(None);
+
+    let mut client_config = ClientConfig::new(Arc::new(quic_crypto));
+    client_config.transport_config(Arc::new(transport));
+    Ok(client_config)
+}
 
 /*
 /// [JON]: Built EXACTLY ONCE per process at application startup and shared across all QUIC socket stripes.
 /// Attaches a 65ms `initial_rtt` (`195ms` Initial PTO per RFC 9002 §6.2.4) so a single dropped local
 /// Wi-Fi/ONT UDP packet retransmits before Safari (250ms) and Chrome (300ms) HEv3 timers expire.
 fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
-*/
 
 /// [JON]: Built EXACTLY ONCE per process at application startup and shared across all QUIC socket stripes.
 /// Attaches an 85ms `initial_rtt` (`255ms` Initial PTO per RFC 9002 §6.2.4) to prevent spurious PTO
@@ -67,6 +152,53 @@ fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
             client_config.transport_config(Arc::new(transport));
 
             Ok(client_config)
+        })
+        .clone()
+        .map_err(AuditError::NetworkConfigurationError)
+}
+*/
+
+/// Built EXACTLY ONCE per process at application startup and shared across all QUIC socket stripes.
+/// Attaches an 85ms `initial_rtt` (`255ms` Initial PTO per RFC 9002 §6.2.4) to prevent spurious PTO
+/// bursts on 180–250ms regional 2-RTT post-quantum handshakes while beating Chrome's 300ms HEv3 gate.
+fn shared_h3_quic_client_config() -> Result<ClientConfig, AuditError> {
+    static CONFIG: OnceLock<Result<ClientConfig, String>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| build_quic_config_from_provider(browser_accurate_aws_lc_provider()))
+        .clone()
+        .map_err(AuditError::NetworkConfigurationError)
+}
+
+fn shared_tcvn_strict_quic_client_config() -> Result<ClientConfig, AuditError> {
+    static CONFIG: OnceLock<Result<ClientConfig, String>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+            provider.kx_groups.retain(|g| {
+                TcvnKemStanding::from_iana_codepoint(u16::from(g.name())).is_tcvn_approved()
+            });
+            provider
+                .kx_groups
+                .sort_by_key(|g| browser_group_priority(u16::from(g.name())));
+            build_quic_config_from_provider(Arc::new(provider))
+        })
+        .clone()
+        .map_err(AuditError::NetworkConfigurationError)
+}
+
+fn shared_classical_quic_client_config() -> Result<ClientConfig, AuditError> {
+    static CONFIG: OnceLock<Result<ClientConfig, String>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+            provider.kx_groups.retain(|g| {
+                TcvnKemStanding::from_iana_codepoint(u16::from(g.name()))
+                    == TcvnKemStanding::ClassicalOnly
+            });
+            provider
+                .kx_groups
+                .sort_by_key(|g| browser_group_priority(u16::from(g.name())));
+            build_quic_config_from_provider(Arc::new(provider))
         })
         .clone()
         .map_err(AuditError::NetworkConfigurationError)
@@ -174,6 +306,173 @@ pub async fn execute_fresh_socket_quic_audit(
     result
 }
 
+fn extract_quic_cert_chain_bytes(conn: &Connection) -> usize {
+    conn.peer_identity()
+        .and_then(|any| {
+            any.downcast::<Vec<rustls::pki_types::CertificateDer<'static>>>()
+                .ok()
+        })
+        .map_or(0, |certs| certs.iter().map(|c| c.as_ref().len()).sum())
+}
+
+/*
+/// Verifies TCVN ML-KEM vs. classical X25519 negotiation over UDP/443 QUIC on either IPv6 or IPv4,
+/// binding the matching address family (`[::]:0` vs `0.0.0.0:0`) for Windows/Linux parity.
+pub async fn probe_quic_pqc_leg(
+    target_addr: SocketAddr,
+    domain: &ValidatedDomain,
+) -> QuicPqcProbeOutcome {
+    let _permit = acquire_quic_handshake_permit().await;
+    let Ok(tcvn_cfg) = shared_tcvn_strict_quic_client_config() else {
+        return QuicPqcProbeOutcome::Unreachable;
+    };
+    let bind_addr = if target_addr.is_ipv6() {
+        SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0)
+    } else {
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0)
+    };
+    let Ok(endpoint) = Endpoint::client(bind_addr) else {
+        return QuicPqcProbeOutcome::Unreachable;
+    };
+
+    let tcvn_attempt = async {
+        let connecting = endpoint
+            .connect_with(tcvn_cfg, target_addr, domain.as_str())
+            .ok()?;
+        tokio::time::timeout(Duration::from_millis(1800), connecting)
+            .await
+            .map(|res| res.ok())
+    }
+    .await;
+
+    match tcvn_attempt {
+        Some(Ok(Some(conn))) => {
+            let chain_bytes = extract_quic_cert_chain_bytes(&conn);
+            conn.close(VarInt::from_u32(0), b"pqc_tcvn_ok");
+            endpoint.close(VarInt::from_u32(0), b"done");
+            return QuicPqcProbeOutcome::Negotiated {
+                leg: NegotiatedKemLeg::from_codepoint(0x11EC),
+                cert_chain_bytes: chain_bytes,
+            };
+        }
+        Some(Err(_elapsed)) => {
+            // 2-packet ML-KEM QUIC Initial timed out — check if 1-packet classical X25519 passes
+            if let Ok(classical_cfg) = shared_classical_quic_client_config() {
+                if let Ok(connecting) =
+                    endpoint.connect_with(classical_cfg, target_addr, domain.as_str())
+                {
+                    if let Ok(Ok(conn)) =
+                        tokio::time::timeout(Duration::from_millis(1400), connecting).await
+                    {
+                        conn.close(VarInt::from_u32(0), b"pmtud_diff");
+                        endpoint.close(VarInt::from_u32(0), b"done");
+                        return QuicPqcProbeOutcome::PqcPmtudBlackhole;
+                    }
+                }
+            }
+            endpoint.close(VarInt::from_u32(0), b"done");
+            return QuicPqcProbeOutcome::Unreachable;
+        }
+        _ => {}
+    }
+
+    // Immediate TLS alert on TCVN-only offer -> check classical QUIC fallback
+    if let Ok(classical_cfg) = shared_classical_quic_client_config() {
+        if let Ok(connecting) = endpoint.connect_with(classical_cfg, target_addr, domain.as_str()) {
+            if let Ok(Ok(conn)) =
+                tokio::time::timeout(Duration::from_millis(1500), connecting).await
+            {
+                let chain_bytes = extract_quic_cert_chain_bytes(&conn);
+                conn.close(VarInt::from_u32(0), b"classical_ok");
+                endpoint.close(VarInt::from_u32(0), b"done");
+                return QuicPqcProbeOutcome::Negotiated {
+                    leg: NegotiatedKemLeg::from_codepoint(0x001D),
+                    cert_chain_bytes: chain_bytes,
+                };
+            }
+        }
+    }
+
+    endpoint.close(VarInt::from_u32(0), b"done");
+    QuicPqcProbeOutcome::Unreachable
+}
+*/
+
+/// Verifies TCVN ML-KEM vs. classical X25519 negotiation over UDP/443 QUIC on either IPv6 or IPv4,
+/// binding the matching address family (`[::]:0` vs `0.0.0.0:0`) for Windows/Linux parity.
+pub async fn probe_quic_pqc_leg(
+    target_addr: SocketAddr,
+    domain: &ValidatedDomain,
+) -> QuicPqcProbeOutcome {
+    let _permit = acquire_quic_handshake_permit().await;
+    let Ok(tcvn_cfg) = shared_tcvn_strict_quic_client_config() else {
+        return QuicPqcProbeOutcome::Unreachable;
+    };
+    let bind_addr = if target_addr.is_ipv6() {
+        SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0)
+    } else {
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0)
+    };
+    let Ok(endpoint) = Endpoint::client(bind_addr) else {
+        return QuicPqcProbeOutcome::Unreachable;
+    };
+
+    if let Ok(connecting) = endpoint.connect_with(tcvn_cfg, target_addr, domain.as_str()) {
+        match tokio::time::timeout(Duration::from_millis(1200), connecting).await {
+            Ok(Ok(conn)) => {
+                let chain_bytes = extract_quic_cert_chain_bytes(&conn);
+                conn.close(VarInt::from_u32(0), b"pqc_tcvn_ok");
+                endpoint.close(VarInt::from_u32(0), b"done");
+                return QuicPqcProbeOutcome::Negotiated {
+                    leg: NegotiatedKemLeg::from_codepoint(0x11EC),
+                    cert_chain_bytes: chain_bytes,
+                };
+            }
+            Err(_elapsed) => {
+                // 2-packet ML-KEM QUIC Initial timed out — run 1-packet classical X25519
+                // differential check to distinguish PQC PMTUD blackholes from closed UDP/443.
+                if let Ok(classical_cfg) = shared_classical_quic_client_config() {
+                    if let Ok(c2) =
+                        endpoint.connect_with(classical_cfg, target_addr, domain.as_str())
+                    {
+                        if let Ok(Ok(conn)) =
+                            tokio::time::timeout(Duration::from_millis(900), c2).await
+                        {
+                            conn.close(VarInt::from_u32(0), b"pmtud_diff");
+                            endpoint.close(VarInt::from_u32(0), b"done");
+                            return QuicPqcProbeOutcome::PqcPmtudBlackhole;
+                        }
+                    }
+                }
+                endpoint.close(VarInt::from_u32(0), b"done");
+                return QuicPqcProbeOutcome::Unreachable;
+            }
+            Ok(Err(_tls_or_transport_err)) => {
+                // Immediate TLS alert on TCVN-only offer -> fall through to classical QUIC check.
+            }
+        }
+    }
+
+    if let Ok(classical_cfg) = shared_classical_quic_client_config() {
+        if let Ok(connecting) = endpoint.connect_with(classical_cfg, target_addr, domain.as_str()) {
+            if let Ok(Ok(conn)) =
+                tokio::time::timeout(Duration::from_millis(1200), connecting).await
+            {
+                let chain_bytes = extract_quic_cert_chain_bytes(&conn);
+                conn.close(VarInt::from_u32(0), b"classical_ok");
+                endpoint.close(VarInt::from_u32(0), b"done");
+                return QuicPqcProbeOutcome::Negotiated {
+                    leg: NegotiatedKemLeg::from_codepoint(0x001D),
+                    cert_chain_bytes: chain_bytes,
+                };
+            }
+        }
+    }
+
+    endpoint.close(VarInt::from_u32(0), b"done");
+    QuicPqcProbeOutcome::Unreachable
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,6 +480,8 @@ mod tests {
     #[test]
     fn shared_quic_client_config_builds_with_tuned_transport() {
         assert!(shared_h3_quic_client_config().is_ok());
+        assert!(shared_tcvn_strict_quic_client_config().is_ok());
+        assert!(shared_classical_quic_client_config().is_ok());
     }
 
     #[tokio::test]
@@ -204,13 +505,12 @@ mod tests {
     }
 
     #[test]
-    fn pq_aws_lc_rs_provider_prioritizes_x25519_mlkem768() {
-        let provider = rustls::crypto::aws_lc_rs::default_provider();
-        let first_group = provider
-            .kx_groups
-            .first()
-            .expect("aws-lc-rs provider must expose key exchange groups")
-            .name();
-        assert_eq!(first_group, rustls::NamedGroup::X25519MLKEM768);
+    fn pq_aws_lc_rs_provider_prioritizes_x25519_mlkem768_then_x25519() {
+        let provider = browser_accurate_aws_lc_provider();
+        assert_eq!(
+            provider.kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768
+        );
+        assert_eq!(provider.kx_groups[1].name(), rustls::NamedGroup::X25519);
     }
 }

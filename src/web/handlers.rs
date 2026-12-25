@@ -90,7 +90,7 @@ struct IpNetMeta {
 
 impl IpNetMeta {
     /// Cache entry is complete whenever authoritative BGP metadata (`asn`, `bgp_prefix`, `org`)
-    /// resolved—preventing lame ISP `ip6.arpa` zones (e.g. FPT subscriber pools) from busting the cache.
+    /// resolved—preventing lame ISP `ipv6.arpa` zones (e.g. FPT subscriber pools) from busting the cache.
     fn is_complete(&self) -> bool {
         self.asn.is_some() && self.bgp_prefix.is_some() && self.org.is_some()
     }
@@ -197,7 +197,7 @@ fn build_reverse_zones(ip: IpAddr) -> (String, String) {
                 let _ = write!(nibbles, "{:x}.{:x}.", byte & 0x0f, byte >> 4);
             }
             (
-                format!("{nibbles}ip6.arpa."),
+                format!("{nibbles}ipv6.arpa."),
                 format!("{nibbles}origin6.asn.cymru.com."),
             )
         }
@@ -613,7 +613,7 @@ async fn discover_local_wan_egress(
     (ipv4, ipv6)
 }
 
-/// Zero-allocation check skipping `ip4.` / `ip6.` single-stack sub-probes so IPv6 adoption %
+/// Zero-allocation check skipping `ipv4.` / `ipv6.` single-stack sub-probes so IPv6 adoption %
 /// reflects authentic Dual-Stack Happy Eyeballs winners on `ipv6.transvina.vn`.
 fn is_forced_single_stack_host(headers: &HeaderMap) -> bool {
     headers
@@ -622,7 +622,7 @@ fn is_forced_single_stack_host(headers: &HeaderMap) -> bool {
         .map(str::trim)
         .and_then(|h| h.get(..4))
         .is_some_and(|prefix| {
-            prefix.eq_ignore_ascii_case("ip4.") || prefix.eq_ignore_ascii_case("ip6.")
+            prefix.eq_ignore_ascii_case("ipv4.") || prefix.eq_ignore_ascii_case("ipv6.")
         })
 }
 
@@ -705,7 +705,7 @@ fn resolve_edge_pop(is_local_workstation: bool) -> String {
     if is_local_workstation {
         "Workstation · WAN Egress".to_string()
     } else {
-        "Viettel IDC · HAN".to_string()
+        "HostingViet · HAN".to_string()
     }
 }
 
@@ -1104,6 +1104,7 @@ fn default_strict() -> bool {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AuditRequest {
     pub domain: String,
     pub profile: Option<BrowserProfile>,
@@ -1209,12 +1210,17 @@ pub async fn audit_domain_handler(
             .map(|r| r.summary_label.clone()),
         rtt_delta_ms: report.route_locality.as_ref().and_then(|r| r.rtt_delta_ms),
         vulnerability_status: String::new(),
+        ..Default::default()
     };
     report_dto.synthesize_full_diagnosis(
         profile,
         Some(&report.https_rr),
         report.rolling_metrics.as_ref(),
     );
+
+    if let Some(ref matrix) = report.pqc_matrix {
+        report_dto.apply_pqc_telemetry(matrix);
+    }
 
     if report_dto.web_ipv6_ready
         && !report_dto.web_ipv6_reachable
@@ -1244,6 +1250,7 @@ pub async fn audit_domain_handler(
         rolling_metrics: report.rolling_metrics,
         trigger_source: TriggerSource::OnDemand,
         route_locality: report.route_locality,
+        pqc_matrix: report.pqc_matrix,
     };
 
     if let Err(err) = state.repo.save_dossier(&dossier).await {
@@ -1308,6 +1315,7 @@ pub async fn audit_domain_handler(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PdfQuery {
     #[serde(default = "default_lang")]
     pub lang: String,
@@ -1376,6 +1384,7 @@ pub struct AdminLimitQuery {
 }
 
 #[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct AdminLoginPayload {
     pub username: Option<String>,
     pub password: Option<String>,

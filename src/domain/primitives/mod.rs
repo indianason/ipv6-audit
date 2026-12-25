@@ -24,7 +24,7 @@ pub use svcb::{
 pub use types::{
     format_vantage_ipv4_only_diagnosis, has_stale_or_divergent_ipv6_hint,
     has_unhinted_aaaa_resolution_skew, is_global_unicast_ipv6, is_nat64_ipv6,
-    is_synthesized_nat64_aaaa, zone_apex_for_delegation, DomainReport, GlamLatencyTier,
-    Hev3Outcome, Hev3RaceMetrics, Hev3Verdict, HttpsRrTelemetry, ValidatedDomain,
+    is_publicly_auditable_ipv4, is_synthesized_nat64_aaaa, zone_apex_for_delegation, DomainReport,
+    GlamLatencyTier, Hev3Outcome, Hev3RaceMetrics, Hev3Verdict, HttpsRrTelemetry, ValidatedDomain,
     HEV3_RESOLUTION_DELAY_MS, MAX_HTTPS_ALIAS_HOPS,
 };

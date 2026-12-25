@@ -131,6 +131,7 @@ mod tests {
             trigger_source: TriggerSource::OnDemand,
             probe_rtt_ms: None,
             route_locality: None,
+            pqc_matrix: None,
         }
     }
 

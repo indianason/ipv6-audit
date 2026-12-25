@@ -11,6 +11,9 @@ use plotters::style::{register_font, FontStyle};
 use serde::Serialize;
 
 use crate::domain::locality::RouteLocalityKind;
+use crate::domain::pqc::{
+    CertQuantumHorizon, DualStackPqcParity, NegotiatedKemLeg, TcvnKemStanding, TriState,
+};
 use crate::domain::primitives::Hev3Verdict;
 use crate::dto::AuditReport;
 
@@ -101,6 +104,285 @@ struct TypstAuditRecord<'a> {
     latency_summary: String,
     waterfall_file: Option<String>,
     waterfall_kind: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct TypstPqcCard {
+    parity_badge: String,
+    parity_sev: &'static str,
+    v6_tcp_lbl: String,
+    v6_tcp_sev: &'static str,
+    v6_quic_lbl: String,
+    v6_quic_sev: &'static str,
+    v4_tcp_lbl: String,
+    v4_tcp_sev: &'static str,
+    v4_quic_lbl: String,
+    v4_quic_sev: &'static str,
+    browsers_line: String,
+    hrr_badge: String,
+    tls12_badge: String,
+    cert_badge: String,
+}
+
+#[derive(Serialize)]
+struct TypstEnrichedRecord<'a> {
+    #[serde(flatten)]
+    base: TypstAuditRecord<'a>,
+    // Add `glue_display` for matching Typst PDF Sync.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    glue_display: Option<String>,
+    pqc_state: &'static str,
+    pqc_short: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pqc_summary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pqc_card: Option<TypstPqcCard>,
+}
+
+fn format_pqc_leg_for_pdf(
+    leg: TriState<NegotiatedKemLeg>,
+    pmtud_bh: bool,
+    lang: ReportLang,
+) -> (String, &'static str) {
+    let is_vi = matches!(lang, ReportLang::Vi);
+    match leg {
+        TriState::Verified(l) if l.standing.is_tcvn_approved() => (
+            format!("✓ {}", TcvnKemStanding::iana_name(l.codepoint)),
+            "pass",
+        ),
+        TriState::Verified(l) if l.standing == TcvnKemStanding::ClassicalOnly => (
+            format!("✕ {} (Classical)", TcvnKemStanding::iana_name(l.codepoint)),
+            "crit",
+        ),
+        TriState::Verified(l) => (
+            format!("⚠ {}", TcvnKemStanding::iana_name(l.codepoint)),
+            "warn",
+        ),
+        TriState::UndecidedTimeout if pmtud_bh => ("✕ PMTUD Drop".to_string(), "crit"),
+        TriState::UndecidedTimeout => (
+            if is_vi {
+                "⚠ Quá hạn"
+            } else {
+                "⚠ Timeout"
+            }
+            .to_string(),
+            "warn",
+        ),
+        TriState::NotApplicable => (
+            if is_vi {
+                "— Không mở"
+            } else {
+                "— Not Active"
+            }
+            .to_string(),
+            "muted",
+        ),
+    }
+}
+
+fn map_pqc_parity_labels(
+    parity: DualStackPqcParity,
+    lang: ReportLang,
+) -> (&'static str, String, String) {
+    match (parity, lang) {
+        (DualStackPqcParity::FullDualStackTcvn, ReportLang::Vi) => (
+            "pass",
+            "✓ TCVN Song ngăn".to_string(),
+            "ĐẠT CHUẨN TCVN SONG NGĂN".to_string(),
+        ),
+        (DualStackPqcParity::FullDualStackTcvn, ReportLang::En) => (
+            "pass",
+            "✓ TCVN Dual-Stack".to_string(),
+            "FULL DUAL-STACK TCVN".to_string(),
+        ),
+        (DualStackPqcParity::SingleStackTcvn, ReportLang::Vi) => (
+            "warn",
+            "⚠ TCVN Đơn ngăn".to_string(),
+            "TCVN ĐƠN NGĂN (THIẾU IPV6)".to_string(),
+        ),
+        (DualStackPqcParity::SingleStackTcvn, ReportLang::En) => (
+            "warn",
+            "⚠ TCVN 1-Stack".to_string(),
+            "SINGLE-STACK TCVN".to_string(),
+        ),
+        (DualStackPqcParity::SplitStackIpDrift, ReportLang::Vi) => (
+            "crit",
+            "✕ Lệch IPv6/v4".to_string(),
+            "LỆCH MẬT MÃ IPV6 vs IPV4".to_string(),
+        ),
+        (DualStackPqcParity::SplitStackIpDrift, ReportLang::En) => (
+            "crit",
+            "✕ IPv6/v4 Drift".to_string(),
+            "SPLIT-STACK IP PQC DRIFT".to_string(),
+        ),
+        (DualStackPqcParity::SplitTransportDrift, ReportLang::Vi) => (
+            "warn",
+            "⚠ Lệch TCP/QUIC".to_string(),
+            "LỆCH MẬT MÃ TCP vs QUIC".to_string(),
+        ),
+        (DualStackPqcParity::SplitTransportDrift, ReportLang::En) => (
+            "warn",
+            "⚠ TCP/QUIC Drift".to_string(),
+            "TCP vs QUIC PQC DRIFT".to_string(),
+        ),
+        (DualStackPqcParity::NonTcvnPqcVariant, ReportLang::Vi) => (
+            "warn",
+            "⚠ Ngoài TCVN".to_string(),
+            "BIẾN THỂ NGOÀI TCVN (2030)".to_string(),
+        ),
+        (DualStackPqcParity::NonTcvnPqcVariant, ReportLang::En) => (
+            "warn",
+            "⚠ Non-TCVN PQ".to_string(),
+            "NON-TCVN / 2030 SUNSET".to_string(),
+        ),
+        (DualStackPqcParity::PqcPmtudBlackhole, ReportLang::Vi) => (
+            "crit",
+            "✕ Đen PMTUD PQ".to_string(),
+            "LỖ ĐEN PMTUD GÓI ML-KEM".to_string(),
+        ),
+        (DualStackPqcParity::PqcPmtudBlackhole, ReportLang::En) => (
+            "crit",
+            "✕ PQC PMTUD Drop".to_string(),
+            "2-PKT ML-KEM PMTUD BLACKHOLE".to_string(),
+        ),
+        (DualStackPqcParity::ClassicalOnly, ReportLang::Vi) => (
+            "crit",
+            "✕ Cổ điển (HNDL)".to_string(),
+            "CHỈ MẬT MÃ CỔ ĐIỂN (HNDL)".to_string(),
+        ),
+        (DualStackPqcParity::ClassicalOnly, ReportLang::En) => (
+            "crit",
+            "✕ Classical Only".to_string(),
+            "CLASSICAL ONLY (HNDL RISK)".to_string(),
+        ),
+        (DualStackPqcParity::Undecided, ReportLang::Vi) => (
+            "muted",
+            "— Chưa rõ".to_string(),
+            "CHƯA XÁC ĐỊNH".to_string(),
+        ),
+        (DualStackPqcParity::Undecided, ReportLang::En) => {
+            ("muted", "— Undecided".to_string(), "UNDECIDED".to_string())
+        }
+    }
+}
+
+fn build_typst_pqc_fields(
+    record: &AuditReport,
+    lang: ReportLang,
+) -> (&'static str, String, Option<String>, Option<TypstPqcCard>) {
+    let is_vi = matches!(lang, ReportLang::Vi);
+    if let Some(ref m) = record.pqc_detail {
+        let parity = m.parity_verdict();
+        let (state, short_lbl, parity_badge) = map_pqc_parity_labels(parity, lang);
+        let group = m.primary_group_name().unwrap_or("—");
+        let summary = format!("{short_lbl} ({group})");
+
+        let bh = m.pqc_pmtud_blackhole_detected;
+        let (v6_tcp_lbl, v6_tcp_sev) = format_pqc_leg_for_pdf(m.ipv6_tcp, bh, lang);
+        let (v6_quic_lbl, v6_quic_sev) = format_pqc_leg_for_pdf(m.ipv6_quic, bh, lang);
+        let (v4_tcp_lbl, v4_tcp_sev) = format_pqc_leg_for_pdf(m.ipv4_tcp, bh, lang);
+        let (v4_quic_lbl, v4_quic_sev) = format_pqc_leg_for_pdf(m.ipv4_quic, bh, lang);
+
+        let proj = m.project_vn_browsers();
+        let h3_v1 = match (proj.first_visit_h3_via_type65, is_vi) {
+            (true, true) => "H3 Lần đầu (Type-65)",
+            (true, false) => "Visit-1 H3 (Type-65)",
+            (false, true) => "Chỉ Alt-Svc (Trễ 1 RTT)",
+            (false, false) => "Alt-Svc Only (+1 RTT)",
+        };
+        let browsers_line = format!(
+            "Chrome/Cốc Cốc 131+: {} · Safari/iOS 26+: {} · Firefox 136+: {} · iOS <=18: {} · {}",
+            proj.chromium_131_plus,
+            proj.safari_ios_26_plus,
+            proj.firefox_136_plus,
+            proj.legacy_ios_18_fallback,
+            h3_v1
+        );
+
+        let hrr_badge = match (m.insists_on_pq, is_vi) {
+            (TriState::Verified(true), true) => "✓ Máy chủ ép dùng ML-KEM".to_string(),
+            (TriState::Verified(true), false) => "✓ Enforces ML-KEM".to_string(),
+            (TriState::Verified(false), true) => "⚠ Theo thứ tự Client".to_string(),
+            (TriState::Verified(false), false) => "⚠ Follows Client Order".to_string(),
+            _ => "— N/A".to_string(),
+        };
+
+        let tls12_badge = match (m.tls12_downgrade_accepted, is_vi) {
+            (TriState::Verified(false), true) => "✓ Đã khóa (Chỉ TLS 1.3)".to_string(),
+            (TriState::Verified(false), false) => "✓ Disabled (TLS 1.3 Only)".to_string(),
+            (TriState::Verified(true), true) => "⚠ Còn chấp nhận TLS 1.2".to_string(),
+            (TriState::Verified(true), false) => "⚠ TLS 1.2 Accepted".to_string(),
+            _ => "— N/A".to_string(),
+        };
+
+        let cert_kind = match (m.cert_horizon, is_vi) {
+            (TriState::Verified(CertQuantumHorizon::TcvnMlDsaOrHashTree), _) => {
+                "✓ TCVN ML-DSA / HashTree"
+            }
+            (TriState::Verified(CertQuantumHorizon::ClassicalEccP256OrEd25519), _) => {
+                "✓ ECDSA P-256 / Ed25519"
+            }
+            (TriState::Verified(CertQuantumHorizon::Rsa3072Or4096FalseMargin), true) => {
+                "⚠ RSA-3072/4096 (<2x Qubit)"
+            }
+            (TriState::Verified(CertQuantumHorizon::Rsa3072Or4096FalseMargin), false) => {
+                "⚠ RSA-3072/4096 (<2x Margin)"
+            }
+            (TriState::Verified(CertQuantumHorizon::Rsa2048Sub1MQubit), _) => {
+                "⚠ RSA-2048 (<1M Qubit)"
+            }
+            (TriState::Verified(CertQuantumHorizon::RsaLegacySub2048), _) => "✕ RSA <2048",
+            _ => "—",
+        };
+        let amp_note = if m.mldsa_quic_amplification_risk() {
+            if is_vi {
+                format!(
+                    " ({} B · ⚠ Cần nén RFC 8879 trước ML-DSA)",
+                    m.cert_chain_bytes
+                )
+            } else {
+                format!(
+                    " ({} B · ⚠ Enable RFC 8879 before ML-DSA)",
+                    m.cert_chain_bytes
+                )
+            }
+        } else if m.cert_chain_bytes > 0 {
+            format!(" ({} B)", m.cert_chain_bytes)
+        } else {
+            String::new()
+        };
+
+        let card = TypstPqcCard {
+            parity_badge,
+            parity_sev: state,
+            v6_tcp_lbl,
+            v6_tcp_sev,
+            v6_quic_lbl,
+            v6_quic_sev,
+            v4_tcp_lbl,
+            v4_tcp_sev,
+            v4_quic_lbl,
+            v4_quic_sev,
+            browsers_line,
+            hrr_badge,
+            tls12_badge,
+            cert_badge: format!("{cert_kind}{amp_note}"),
+        };
+        return (state, short_lbl, Some(summary), Some(card));
+    }
+
+    if let Some(parity) = record.pqc_tcvn_parity {
+        let (state, short_lbl, _) = map_pqc_parity_labels(parity, lang);
+        let grp = record.pqc_primary_group.as_deref().unwrap_or("—");
+        return (
+            state,
+            short_lbl.clone(),
+            Some(format!("{short_lbl} ({grp})")),
+            None,
+        );
+    }
+
+    ("muted", "—".to_string(), None, None)
 }
 
 fn ensure_fonts_registered() {
@@ -613,13 +895,13 @@ fn localize_record<'a>(
                 format!(
                     "{gap_note_vi}. Tuy nhiên kết nối mạng hiện tại của máy trạm kiểm toán chưa có định tuyến IPv6 ra ngoài — tạm bỏ qua phép đo chủ động Lớp 7 TLS/QUIC."
                 ),
-                "Chạy lại phiên kiểm toán từ mạng Dual-Stack hoặc máy chủ tại Viettel IDC để xác thực đầy đủ độ trễ đua giao thức Lớp 7 HTTP/3 QUIC và Gate 4.".to_string(),
+                "Chạy lại phiên kiểm toán từ mạng Dual-Stack hoặc máy chủ tại HostingViet (Hà Nội) để xác thực đầy đủ độ trễ đua giao thức Lớp 7 HTTP/3 QUIC và Gate 4.".to_string(),
                 "Bỏ qua L7 (IPv4-Only)".to_string(),
             ),
             ReportLang::En => (
                 "HOST IPV4-ONLY".to_string(),
                 status.to_string(),
-                "Re-run this audit from a Dual-Stack network or Viettel IDC node to actively verify Layer-7 HTTP/3 QUIC handshakes and Gate-4 micro-burst stability.".to_string(),
+                "Re-run this audit from a Dual-Stack network or HostingViet (Hanoi) node to actively verify Layer-7 HTTP/3 QUIC handshakes and Gate-4 micro-burst stability.".to_string(),
                 "L7 Skipped (IPv4-Only)".to_string(),
             ),
         };
@@ -1038,6 +1320,33 @@ fn sanitize_pdf_text(raw: &str, max_chars: usize) -> String {
     out
 }
 
+/// Helper to render 'glue_display' inside 'TypstEnrichedRecord':
+fn format_glue_override_for_pdf(record: &AuditReport, lang: ReportLang) -> Option<String> {
+    let host = record
+        .domain
+        .trim()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host.ends_with(".vn") {
+        return None; // Uses standard `.vn` Pass/Fail boolean renderer in Typst
+    }
+    let is_vi = matches!(lang, ReportLang::Vi);
+    if host.contains(':') || host.parse::<std::net::Ipv4Addr>().is_ok() || !host.contains('.') {
+        return Some(if is_vi {
+            "Không áp dụng (IP)".to_string()
+        } else {
+            "N/A (IP Literal)".to_string()
+        });
+    }
+    let tld = host.rsplit('.').next().unwrap_or("gtld");
+    Some(match (record.strict_glue_ready, is_vi) {
+        (true, true) => format!("K/A .vn (✓ Glue .{tld})"),
+        (true, false) => format!("N/A .vn (✓ .{tld} Glue)"),
+        (false, true) => format!("K/A .vn (✕ Thiếu Glue .{tld})"),
+        (false, false) => format!("N/A .vn (✕ No .{tld} Glue)"),
+    })
+}
+
 /// Compiles the localized (`vi` or `en`) Typst template into raw PDF bytes in RAM.
 pub fn render_pdf_bytes_with_lang(
     dossier: &[AuditReport],
@@ -1096,7 +1405,17 @@ pub fn render_pdf_bytes_with_lang(
             "warn" => warn_count += 1,
             _ => crit_count += 1,
         }
-        typst_records.push(view);
+        // typst_records.push(view);
+        let (pqc_state, pqc_short, pqc_summary, pqc_card) = build_typst_pqc_fields(record, lang);
+        typst_records.push(TypstEnrichedRecord {
+            base: view,
+            pqc_state,
+            pqc_short,
+            pqc_summary,
+            pqc_card,
+            // 3. Passing `glue_display: format_glue_override_for_pdf(record, lang),` when pushing `TypstEnrichedRecord`:
+            glue_display: format_glue_override_for_pdf(record, lang),
+        });
     }
 
     let meta = TypstMeta {
@@ -1414,5 +1733,44 @@ mod tests {
             vi_pdf, en_pdf,
             "Vietnamese and English PDF payloads must render distinct localized copy"
         );
+    }
+
+    #[test]
+    fn compiles_bilingual_pqc_readiness_card_in_typst_pdf() {
+        use crate::domain::pqc::{DualStackPqcMatrix, NegotiatedKemLeg, TriState};
+
+        let matrix = DualStackPqcMatrix {
+            ipv6_tcp: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            ipv6_quic: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            ipv4_tcp: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            ipv4_quic: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            insists_on_pq: TriState::Verified(true),
+            tls12_downgrade_accepted: TriState::Verified(true),
+            cert_horizon: TriState::Verified(CertQuantumHorizon::ClassicalEccP256OrEd25519),
+            cert_chain_bytes: 3840,
+            https_rr_advertises_h3: false,
+            pqc_pmtud_blackhole_detected: false,
+        };
+        let mut rep = AuditReport {
+            domain: "new.ap.vn".to_string(),
+            web_ipv6_ready: true,
+            web_ipv6_reachable: true,
+            mx_ipv6_ready: false,
+            ns_ipv6_ready: true,
+            strict_glue_ready: true,
+            probe_rtt_ms: Some(14),
+            fallback_penalty_ms: Some(0),
+            hev3_verdict: Some(Hev3Verdict::WastedFirstVisitH3),
+            vulnerability_status: "WARN: Wasted First-Visit H3 RTT.".to_string(),
+            ..std::default::Default::default()
+        };
+        rep.apply_pqc_telemetry(&matrix);
+
+        let vi_pdf = render_pdf_bytes_with_lang(&[rep.clone()], ReportLang::Vi)
+            .expect("Vietnamese PQC PDF should compile cleanly");
+        let en_pdf = render_pdf_bytes_with_lang(&[rep], ReportLang::En)
+            .expect("English PQC PDF should compile cleanly");
+        assert!(vi_pdf.starts_with(b"%PDF-"));
+        assert!(en_pdf.starts_with(b"%PDF-"));
     }
 }

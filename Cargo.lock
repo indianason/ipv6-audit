@@ -2183,7 +2183,7 @@ dependencies = [
 
 [[package]]
 name = "ipv6-audit"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "anyhow",
  "argon2",

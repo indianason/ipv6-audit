@@ -143,7 +143,7 @@ pub fn build_router_with_commercial(
     let admin_guard = Arc::new(AdminAuthGuard::new());
     let commercial_ext = Arc::new(commercial);
 
-    // Public probe & portal routes (CORS enabled for ip4./ip6. dual-stack browser racing)
+    // Public probe & portal routes (CORS enabled for ipv4./ipv6. dual-stack browser racing)
     let public_cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])

@@ -60,7 +60,7 @@ pub struct LegRouteSummary {
     pub asn: Option<String>,
     /// Registry country code from Team Cymru (`VN`, `SG`, `HK`, `US`).
     pub country: Option<String>,
-    /// Authoritative `in-addr.arpa` / `ip6.arpa` reverse-DNS hostname, if published.
+    /// Authoritative `in-addr.arpa` / `ipv6.arpa` reverse-DNS hostname, if published.
     pub ptr: Option<String>,
     /// Inferred geographic region for this leg.
     pub region: Option<PopRegion>,
@@ -609,7 +609,7 @@ fn reverse_dns_and_cymru_names(ip: IpAddr) -> (String, String) {
                 let _ = write!(nibbles, "{:x}.{:x}.", byte & 0x0f, byte >> 4);
             }
             (
-                format!("{nibbles}ip6.arpa."),
+                format!("{nibbles}ipv6.arpa."),
                 format!("{nibbles}origin6.asn.cymru.com."),
             )
         }

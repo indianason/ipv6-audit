@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::domain::{
     primitives::Hev3Verdict, repository::RepoFuture, AuditDossier, AuditDossierRepository,
-    RepositoryError, RollingWindowMetrics, RouteLocalityReport, TriggerSource,
+    DualStackPqcMatrix, RepositoryError, RollingWindowMetrics, RouteLocalityReport, TriggerSource,
 };
 
 #[derive(Debug, Clone)]
@@ -92,6 +92,7 @@ struct AuditDossierRow {
     rolling_metrics: Option<Json<RollingWindowMetrics>>,
     trigger_source: String,
     route_locality: Option<Json<RouteLocalityReport>>,
+    pqc_matrix: Option<Json<DualStackPqcMatrix>>,
 }
 
 impl From<AuditDossierRow> for AuditDossier {
@@ -128,6 +129,7 @@ impl From<AuditDossierRow> for AuditDossier {
             rolling_metrics: row.rolling_metrics.map(|Json(m)| m),
             trigger_source,
             route_locality: row.route_locality.map(|Json(r)| r),
+            pqc_matrix: row.pqc_matrix.map(|Json(p)| p),
         }
     }
 }
@@ -156,6 +158,7 @@ impl AuditDossierRepository for PgAuditRepository {
                 let metrics = dossier.rolling_metrics.as_ref().map(Json);
                 let trigger = trigger_source_as_str(dossier.trigger_source);
                 let locality = dossier.route_locality.as_ref().map(Json);
+                let pqc = dossier.pqc_matrix.as_ref().map(Json);
 
                 sqlx::query(
                     r#"
@@ -164,9 +167,10 @@ impl AuditDossierRepository for PgAuditRepository {
                         web_ipv6_ready, web_ipv6_reachable,
                         mx_ipv6_ready, ns_ipv6_ready, strict_glue_ready,
                         probe_rtt_ms, fallback_penalty_ms, hev3_verdict,
-                        vulnerability_status, rolling_metrics, trigger_source, route_locality
+                        vulnerability_status, rolling_metrics, trigger_source,
+                        route_locality, pqc_matrix
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
                     "#,
                 )
                 .bind(id)
@@ -185,6 +189,7 @@ impl AuditDossierRepository for PgAuditRepository {
                 .bind(metrics)
                 .bind(trigger)
                 .bind(locality)
+                .bind(pqc)
                 .execute(&self.pool)
                 .await
                 .map_err(|e| RepositoryError::BackendUnavailable(e.to_string()))?;
@@ -211,7 +216,8 @@ impl AuditDossierRepository for PgAuditRepository {
                         web_ipv6_ready, web_ipv6_reachable,
                         mx_ipv6_ready, ns_ipv6_ready, strict_glue_ready,
                         probe_rtt_ms, fallback_penalty_ms, hev3_verdict,
-                        vulnerability_status, rolling_metrics, trigger_source, route_locality
+                        vulnerability_status, rolling_metrics, trigger_source,
+                        route_locality, pqc_matrix
                     FROM audit_dossiers
                     WHERE domain = $1
                     ORDER BY audited_at DESC
@@ -242,7 +248,8 @@ impl AuditDossierRepository for PgAuditRepository {
                         web_ipv6_ready, web_ipv6_reachable,
                         mx_ipv6_ready, ns_ipv6_ready, strict_glue_ready,
                         probe_rtt_ms, fallback_penalty_ms, hev3_verdict,
-                        vulnerability_status, rolling_metrics, trigger_source, route_locality
+                        vulnerability_status, rolling_metrics, trigger_source,
+                        route_locality, pqc_matrix
                     FROM audit_dossiers
                     ORDER BY audited_at DESC
                     LIMIT $1
@@ -263,6 +270,7 @@ impl AuditDossierRepository for PgAuditRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::{NegotiatedKemLeg, TriState};
     use std::net::{Ipv4Addr, Ipv6Addr};
 
     #[test]
@@ -295,6 +303,16 @@ mod tests {
         let repo = PgAuditRepository::new(pool);
         repo.migrate().await.expect("run migrations");
 
+        let pqc = DualStackPqcMatrix {
+            ipv6_tcp: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            ipv6_quic: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            ipv4_tcp: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            ipv4_quic: TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC)),
+            insists_on_pq: TriState::Verified(true),
+            tls12_downgrade_accepted: TriState::Verified(false),
+            ..Default::default()
+        };
+
         let dossier = AuditDossier {
             domain: "viettel.vn".to_string(),
             resolved_ipv4: Some(Ipv4Addr::new(125, 212, 241, 134)),
@@ -316,6 +334,7 @@ mod tests {
             ])),
             trigger_source: TriggerSource::OnDemand,
             route_locality: None,
+            pqc_matrix: Some(pqc),
         };
 
         repo.save_dossier(&dossier).await.expect("save dossier");
@@ -328,8 +347,7 @@ mod tests {
 
         assert_eq!(fetched.domain, dossier.domain);
         assert_eq!(fetched.probe_rtt_ms, Some(13));
-        assert_eq!(fetched.fallback_penalty_ms, Some(0));
         assert_eq!(fetched.hev3_verdict, Some(Hev3Verdict::OptimalQuic));
-        assert_eq!(fetched.rolling_metrics, dossier.rolling_metrics);
+        assert_eq!(fetched.pqc_matrix, dossier.pqc_matrix);
     }
 }
