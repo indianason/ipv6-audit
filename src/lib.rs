@@ -10,6 +10,7 @@ pub mod quic_audit;
 pub mod report;
 pub mod startup;
 pub mod timezone;
+pub mod tls_pqc;
 pub mod web;
 
 pub use domain::*;
@@ -20,4 +21,5 @@ pub use quic_audit::*;
 pub use report::*;
 pub use startup::*;
 pub use timezone::*;
+pub use tls_pqc::*;
 pub use web::*;

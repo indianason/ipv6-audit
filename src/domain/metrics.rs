@@ -43,7 +43,7 @@ impl RollingWindowMetrics {
                 packet_loss_pct: 0.0,
                 min_rtt_ms: None,
                 max_rtt_ms: None,
-                upward_spread_ms: 0, // Newly-added
+                upward_spread_ms: 0,
             };
         }
 
@@ -53,19 +53,18 @@ impl RollingWindowMetrics {
         let mut prev_rtt: Option<f64> = None;
         let mut min_rtt: u64 = u64::MAX;
         let mut max_rtt: u64 = 0;
-        let mut min_seen: u64 = 0; //Newly-added
-        let mut upward_spread: u64 = 0; // Newly-added
+        let mut upward_spread: u64 = 0;
 
         for &sample in samples {
             if let Some(rtt) = sample {
                 let rtt_f = rtt as f64;
                 success_count += 1;
                 sum_rtt += rtt_f;
+                // Seed/update running minimum BEFORE computing upward climb so sample #0 yields 0ms
+                // and flat or cooling sequences (e.g. [26,26,26,26,26] or 139ms -> 47ms) yield 0ms.
                 min_rtt = min_rtt.min(rtt);
                 max_rtt = max_rtt.max(rtt);
-                upward_spread = upward_spread.max(rtt.saturating_sub(min_rtt)); // Newly-added
-                min_seen = min_seen.min(rtt); // Newly added
-                upward_spread = upward_spread.max(rtt.saturating_sub(min_seen)); // Compare max_rtt occurring after min_rtt.
+                upward_spread = upward_spread.max(rtt.saturating_sub(min_rtt)); // Compare max_rtt occurring after min_rtt.
                 if let Some(prev) = prev_rtt {
                     sum_deltas += (rtt_f - prev).abs();
                 }
@@ -85,7 +84,7 @@ impl RollingWindowMetrics {
                 packet_loss_pct,
                 min_rtt_ms: None,
                 max_rtt_ms: None,
-                upward_spread_ms: 0, // Newly-added
+                upward_spread_ms: 0,
             };
         }
 
@@ -104,22 +103,9 @@ impl RollingWindowMetrics {
             packet_loss_pct,
             min_rtt_ms: Some(min_rtt),
             max_rtt_ms: Some(max_rtt),
-            upward_spread_ms: upward_spread, // Newly-added
+            upward_spread_ms: upward_spread,
         }
     }
-
-    /*
-    /// Flags unstable CGNAT, UDP rate-policing, bufferbloat ramps, or flaky IPv6 BGP peering.
-    pub fn is_unstable(&self) -> bool {
-        let high_loss = self.packet_loss_pct >= 5.0;
-        let high_jitter = self.jitter_ms.is_some_and(|j| j >= 30.0);
-        let severe_tail_spike = match (self.min_rtt_ms, self.max_rtt_ms) {
-            (Some(min), Some(max)) => max.saturating_sub(min) >= 75,
-            _ => false,
-        };
-        high_loss || high_jitter || severe_tail_spike
-    }
-    */
 
     /// Flags unstable CGNAT, UDP rate-policing, upward bufferbloat ramps, or flaky BGP peering
     /// without false-flagging cold-to-warm TLS 1.3 PSK handshake acceleration (e.g. 139ms -> 47ms).
@@ -151,11 +137,15 @@ mod tests {
                 prop_assert!(m.jitter_ms.is_none());
                 prop_assert!(m.min_rtt_ms.is_none());
                 prop_assert!(m.max_rtt_ms.is_none());
+                prop_assert_eq!(m.upward_spread_ms, 0);
                 prop_assert!((m.packet_loss_pct - 100.0).abs() < f64::EPSILON);
             } else {
+                let min_v = m.min_rtt_ms.unwrap();
+                let max_v = m.max_rtt_ms.unwrap();
                 prop_assert!(m.avg_rtt_ms.unwrap() >= 0.0);
                 prop_assert!(m.jitter_ms.unwrap() >= 0.0);
-                prop_assert!(m.min_rtt_ms.unwrap() <= m.max_rtt_ms.unwrap());
+                prop_assert!(min_v <= max_v);
+                prop_assert!(m.upward_spread_ms <= max_v - min_v);
             }
 
             if m.success_count == m.sample_count {
@@ -175,6 +165,29 @@ mod tests {
         let samples = [Some(15), Some(35), Some(55), Some(75), Some(95)];
         let m = RollingWindowMetrics::from_samples(&samples);
         assert_eq!(m.jitter_ms, Some(20.0));
+        assert_eq!(m.upward_spread_ms, 80);
         assert!(m.is_unstable());
+    }
+
+    #[test]
+    fn flat_and_cooling_bursts_report_zero_upward_spread() {
+        // Regression for cloudflare.com [26, 26, 26, 26, 26] where min_seen=0 previously yielded +26ms
+        let flat =
+            RollingWindowMetrics::from_samples(&[Some(26), Some(26), Some(26), Some(26), Some(26)]);
+        assert_eq!(flat.min_rtt_ms, Some(26));
+        assert_eq!(flat.max_rtt_ms, Some(26));
+        assert_eq!(flat.jitter_ms, Some(0.0));
+        assert_eq!(flat.upward_spread_ms, 0);
+        assert!(!flat.is_unstable());
+
+        let cooling = RollingWindowMetrics::from_samples(&[
+            Some(139),
+            Some(84),
+            Some(82),
+            Some(82),
+            Some(82),
+        ]);
+        assert_eq!(cooling.upward_spread_ms, 0);
+        assert!(!cooling.is_unstable());
     }
 }

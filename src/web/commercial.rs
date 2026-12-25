@@ -102,7 +102,7 @@ impl CommercialProfile {
     pub fn compile_html(&self, template: &str, origin: &str) -> String {
         let site_name = self.effective_site_name();
         let page_title = format!(
-            "{site_name} — Kiểm tra chuẩn Happy Eyeballs v3, HTTP/3 QUIC & Quyết định 3369/QĐ-BKHCN"
+            "{site_name} — Kiểm tra IPv6-Only (QĐ 3369/QĐ-BKHCN), HEv3 HTTP/3 & Hậu lượng tử TCVN (QĐ 125 · 1226/QĐ-TTg)"
         );
         let json_ld = escape_json_for_html_script(&self.build_json_ld(origin));
         let client_json = escape_json_for_html_script(&self.build_client_config_json());
@@ -160,7 +160,7 @@ impl CommercialProfile {
             operating_system: "All",
             in_language: ["vi-VN", "en-US"],
             area_served: "VN",
-            description: "Công cụ chẩn đoán 5 cổng IPv6 Dual-Stack, Happy Eyeballs v3 (RFC 9460 / HTTP/3 QUIC) và tuân thủ Quyết định 3369/QĐ-BKHCN.",
+            description: "Công cụ chẩn đoán 6 cổng IPv6-Only (QĐ 3369/QĐ-BKHCN), Happy Eyeballs v3 (HTTP/3 QUIC) và Mật mã Hậu lượng tử TCVN (QĐ 125 & 1226/QĐ-TTg · ML-KEM).",
             provider: provider_ref,
             offers: OfferNode {
                 schema_type: "Offer",
@@ -274,7 +274,7 @@ fn generate_og_card_png(headline: &str) -> Vec<u8> {
     stroke_rect(&mut img, 48, 48, W - 96, H - 96, 2, Rgb([30, 41, 59]));
 
     draw_text(&mut img, 92, 92, 5, Rgb([230, 237, 243]), headline);
-    let subhead = format!("V{APP_VERSION_RAW} | 5-GATE HEV3 + HTTP/3 QUIC + 3369/QD-BKHCN");
+    let subhead = format!("V{APP_VERSION_RAW} | 6-GATE HEV3 + HTTP/3 QUIC + TCVN ML-KEM");
     draw_text(&mut img, 92, 148, 3, cyan, &subhead);
 
     draw_text(&mut img, 92, 224, 3, emerald, "IPV6 QUIC H3    14MS [PASS]");

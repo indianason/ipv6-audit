@@ -74,6 +74,7 @@ fn sample_dossier(domain: &str, fallback_penalty_ms: Option<u64>) -> AuditDossie
         rolling_metrics: None,
         trigger_source: TriggerSource::OnDemand,
         route_locality: None,
+        pqc_matrix: None,
     }
 }
 

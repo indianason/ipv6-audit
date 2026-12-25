@@ -142,6 +142,7 @@ pub async fn synthesize_cli_audit_report(
         );
     }
 
+    /*
     let mut recon_dto = AuditReport {
         domain: report.domain.as_str().to_string(),
         web_ipv6_ready: report.web_ipv6_ready,
@@ -166,6 +167,37 @@ pub async fn synthesize_cli_audit_report(
         Some(&report.https_rr),
         report.rolling_metrics.as_ref(),
     );
+    */
+
+    let mut recon_dto = AuditReport {
+        domain: report.domain.as_str().to_string(),
+        web_ipv6_ready: report.web_ipv6_ready,
+        web_ipv6_reachable: report.web_ipv6_reachable,
+        mx_ipv6_ready: report.mx_ipv6_ready,
+        ns_ipv6_ready: report.ns_ipv6_ready,
+        strict_glue_ready: report.strict_glue_ready.unwrap_or(!strict_compliance),
+        probe_rtt_ms: report.probe_rtt_ms,
+        fallback_penalty_ms: report.fallback_penalty_ms,
+        hev3_verdict: Some(report.hev3_verdict),
+        route_locality: report.route_locality.as_ref().map(|r| r.locality),
+        route_summary: report
+            .route_locality
+            .as_ref()
+            .map(|r| r.summary_label.clone()),
+        rtt_delta_ms: report.route_locality.as_ref().and_then(|r| r.rtt_delta_ms),
+        vulnerability_status: String::new(),
+        ..Default::default()
+    };
+
+    recon_dto.synthesize_full_diagnosis(
+        profile,
+        Some(&report.https_rr),
+        report.rolling_metrics.as_ref(),
+    );
+
+    if let Some(ref matrix) = report.pqc_matrix {
+        recon_dto.apply_pqc_telemetry(matrix);
+    }
 
     if recon_dto.web_ipv6_ready && !recon_dto.web_ipv6_reachable && !has_vantage_ipv6_egress().await
     {

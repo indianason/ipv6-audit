@@ -1,5 +1,7 @@
 // src/engine.rs
 
+use std::net::{IpAddr, SocketAddr};
+
 use hickory_resolver::TokioResolver;
 use quinn::Endpoint;
 use reqwest::Client;
@@ -7,7 +9,10 @@ use tokio::time::Duration;
 use tracing::{info, instrument, warn};
 
 use crate::domain::errors::AuditError;
-use crate::domain::primitives::{AuditTarget, DomainReport, ValidatedDomain};
+use crate::domain::primitives::{
+    is_global_unicast_ipv6, is_nat64_ipv6, is_publicly_auditable_ipv4, AuditTarget, DomainReport,
+    Hev3Verdict, ValidatedDomain,
+};
 use crate::domain::BrowserProfile;
 
 /// Backward-compatible pipeline entry point accepting a raw `fallback_delay` `Duration`.
@@ -37,7 +42,7 @@ pub async fn scan_endpoint(
     .await
 }
 
-/// Full 5-Gate v0.3.0 pipeline entry point parameterized by `BrowserProfile`.
+/// Full 5-Gate + v0.3.6 PQC pipeline entry point parameterized by `BrowserProfile`.
 #[instrument(skip(client, resolver, quic_endpoint))]
 pub async fn scan_endpoint_with_profile(
     client: &Client,
@@ -83,7 +88,7 @@ async fn scan_endpoint_internal(
 
     let target = AuditTarget::new(validated);
 
-    let report = match target.resolve_dns(resolver, strict_mode).await {
+    let mut report = match target.resolve_dns(resolver, strict_mode).await {
         Ok(resolved_target) => {
             info!("DNS phase successful, progressing to Layer-7 probe");
             resolved_target
@@ -95,6 +100,37 @@ async fn scan_endpoint_internal(
             failed_target.generate_report()
         }
     };
+
+    let port = report.https_rr.custom_port.unwrap_or(443);
+    let allow_v6_sockets = !matches!(report.hev3_verdict, Hev3Verdict::VantageIpv4Only);
+
+    let pinned_v6 = report
+        .resolved_ipv6
+        .filter(|&ip| allow_v6_sockets && is_global_unicast_ipv6(ip) && !is_nat64_ipv6(ip))
+        .map(|ip| SocketAddr::new(IpAddr::V6(ip), port));
+
+    let pinned_v4 = report
+        .resolved_ipv4
+        .filter(|&ip| is_publicly_auditable_ipv4(ip))
+        .map(|ip| SocketAddr::new(IpAddr::V4(ip), port));
+
+    if pinned_v6.is_some() || pinned_v4.is_some() {
+        let matrix = crate::tls_pqc::audit_dual_stack_pqc(
+            pinned_v6,
+            pinned_v4,
+            report.https_rr.advertises_h3,
+            &report.domain,
+        )
+        .await;
+        info!(
+            parity = ?matrix.parity_verdict(),
+            primary_group = ?matrix.primary_group_name(),
+            insists_on_pq = ?matrix.insists_on_pq,
+            tls12_accepted = ?matrix.tls12_downgrade_accepted,
+            "Dual-Stack TCVN ML-KEM & TLS hygiene audit completed"
+        );
+        report.pqc_matrix = Some(matrix);
+    }
 
     info!("Engine pipeline completed successfully for target");
     Ok(report)

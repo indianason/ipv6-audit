@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::{
     locality::RouteLocalityKind,
     metrics::RollingWindowMetrics,
+    pqc::{CertQuantumHorizon, DualStackPqcMatrix, DualStackPqcParity},
     primitives::{
         format_vantage_ipv4_only_diagnosis, Hev3Verdict, HttpsRrTelemetry, HEV3_RESOLUTION_DELAY_MS,
     },
@@ -42,8 +43,27 @@ pub struct AuditReport {
     pub route_summary: Option<String>,
     #[serde(default)]
     pub rtt_delta_ms: Option<i64>,
+    // Appending 7 new columns:
+    #[serde(default)]
+    pub quic_h3_ready: Option<bool>,
+    #[serde(default)]
+    pub https_rr_h3: Option<bool>,
+    #[serde(default)]
+    pub pqc_tcvn_parity: Option<DualStackPqcParity>,
+    #[serde(default)]
+    pub pqc_primary_group: Option<String>,
+    #[serde(default)]
+    pub pqc_insists_on_pq: Option<bool>,
+    #[serde(default)]
+    pub tls12_downgrade_accepted: Option<bool>,
+    #[serde(default)]
+    pub cert_quantum_horizon: Option<CertQuantumHorizon>,
+    /// Carries the full 4-leg matrix in RAM for Typst PDF cards while staying invisible to `csv::Writer`.
+    #[serde(skip)]
+    pub pqc_detail: Option<DualStackPqcMatrix>,
 }
 
+/*
 impl From<&AuditDossier> for AuditReport {
     fn from(d: &AuditDossier) -> Self {
         Self {
@@ -60,7 +80,40 @@ impl From<&AuditDossier> for AuditReport {
             route_locality: d.route_locality.as_ref().map(|r| r.locality),
             route_summary: d.route_locality.as_ref().map(|r| r.summary_label.clone()),
             rtt_delta_ms: d.route_locality.as_ref().and_then(|r| r.rtt_delta_ms),
+            quic_h3_ready: d.pqc_matrix,
+            https_rr_h3: d.pqc_matrix,
+            pqc_tcvn_parity: d.pqc_matrix,
+            pqc_primary_group: d.pqc_matrix,
+            pqc_insists_on_pq: d.pqc_matrix,
+            tls12_downgrade_accepted: d.pqc_matrix,
+            cert_quantum_horizon: d.pqc_matrix,
         }
+    }
+}
+*/
+
+impl From<&AuditDossier> for AuditReport {
+    fn from(d: &AuditDossier) -> Self {
+        let mut report = Self {
+            domain: d.domain.clone(),
+            web_ipv6_ready: d.web_ipv6_ready,
+            web_ipv6_reachable: d.web_ipv6_reachable,
+            mx_ipv6_ready: d.mx_ipv6_ready,
+            ns_ipv6_ready: d.ns_ipv6_ready,
+            strict_glue_ready: d.strict_glue_ready,
+            probe_rtt_ms: d.probe_rtt_ms,
+            fallback_penalty_ms: d.fallback_penalty_ms,
+            hev3_verdict: d.hev3_verdict,
+            vulnerability_status: d.vulnerability_status.clone(),
+            route_locality: d.route_locality.as_ref().map(|r| r.locality),
+            route_summary: d.route_locality.as_ref().map(|r| r.summary_label.clone()),
+            rtt_delta_ms: d.route_locality.as_ref().and_then(|r| r.rtt_delta_ms),
+            ..Default::default()
+        };
+        if let Some(ref matrix) = d.pqc_matrix {
+            report.apply_pqc_telemetry(matrix);
+        }
+        report
     }
 }
 
@@ -365,11 +418,31 @@ impl AuditReport {
             ) => {}
         }
     }
+
+    /// Populates v0.3.6 CSV/JSON scalar PQC telemetry columns without perturbing legacy 5-Gate tests.
+    pub fn apply_pqc_telemetry(&mut self, matrix: &DualStackPqcMatrix) {
+        let quic_ok = matrix.ipv6_quic.verified_opt().is_some()
+            || matrix.ipv4_quic.verified_opt().is_some()
+            || matches!(
+                self.hev3_verdict,
+                Some(Hev3Verdict::OptimalQuic | Hev3Verdict::SlowQuicAfterStagger)
+            );
+        self.quic_h3_ready = Some(quic_ok);
+        self.https_rr_h3 = Some(matrix.https_rr_advertises_h3);
+        self.pqc_tcvn_parity = Some(matrix.parity_verdict());
+        self.pqc_primary_group = matrix.primary_group_name().map(str::to_string);
+        self.pqc_insists_on_pq = matrix.insists_on_pq.verified_opt();
+        self.tls12_downgrade_accepted = matrix.tls12_downgrade_accepted.verified_opt();
+        self.cert_quantum_horizon = matrix.cert_horizon.verified_opt();
+        self.pqc_detail = Some(matrix.clone());
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    // use image::codecs::png::CompressionType::Default;
+    use std::default::Default;
 
     fn healthy_base() -> AuditReport {
         AuditReport {
@@ -386,6 +459,14 @@ mod tests {
             route_locality: None,
             route_summary: None,
             rtt_delta_ms: None,
+            // quic_h3_ready: None,
+            // https_rr_h3: None,
+            // pqc_tcvn_parity: None,
+            // pqc_primary_group: Some(String::new()),
+            // pqc_insists_on_pq: None,
+            // tls12_downgrade_accepted: None,
+            // cert_quantum_horizon: None,
+            ..Default::default()
         }
     }
 

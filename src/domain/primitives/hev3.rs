@@ -1777,6 +1777,7 @@ impl AuditTarget<InfrastructureResolved> {
             hev3_race,
             rolling_metrics,
             route_locality,
+            pqc_matrix: None,
         }
     }
 }
@@ -1801,6 +1802,7 @@ impl AuditTarget<DnsFailed> {
             hev3_race: None,
             rolling_metrics: None,
             route_locality: None,
+            pqc_matrix: None,
         }
     }
 }

@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::metrics::RollingWindowMetrics;
+use crate::domain::pqc::{DualStackPqcMatrix, DualStackPqcParity};
 
 /// Browser Happy Eyeballs v3 timer profile (kept 100% clap-free in domain).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -186,6 +187,9 @@ pub struct AuditDossier {
     pub trigger_source: TriggerSource,
     #[serde(default)]
     pub route_locality: Option<crate::domain::locality::RouteLocalityReport>,
+    // Appending a new `pqc_matrix':
+    #[serde(default)]
+    pub pqc_matrix: Option<DualStackPqcMatrix>,
 }
 
 impl AuditDossier {
@@ -218,6 +222,33 @@ impl AuditDossier {
             .is_some_and(RollingWindowMetrics::is_unstable);
         has_penalty || is_flaky
     }
+
+    /// True only when the target satisfies BOTH Decision 3369 (reachable IPv6) and
+    /// Decision 125/1226 (TCVN ML-KEM-768/1024 across every active IPv6/IPv4 transport).
+    #[must_use]
+    pub fn is_dual_mandate_compliant(&self) -> bool {
+        self.web_ipv6_ready
+            && self.web_ipv6_reachable
+            && self.pqc_matrix.as_ref().is_some_and(|m| {
+                matches!(
+                    m.parity_verdict(),
+                    DualStackPqcParity::FullDualStackTcvn | DualStackPqcParity::SingleStackTcvn
+                )
+            })
+    }
+
+    /// Flags hidden PQC regressions (IPv6 vs IPv4 drift, TCP vs QUIC drift, or 2-packet PMTUD drops).
+    #[must_use]
+    pub fn has_pqc_transport_drift(&self) -> bool {
+        self.pqc_matrix.as_ref().is_some_and(|m| {
+            matches!(
+                m.parity_verdict(),
+                DualStackPqcParity::SplitStackIpDrift
+                    | DualStackPqcParity::SplitTransportDrift
+                    | DualStackPqcParity::PqcPmtudBlackhole
+            )
+        })
+    }
 }
 
 #[cfg(test)]
@@ -241,6 +272,7 @@ mod tests {
             rolling_metrics: None,
             trigger_source: TriggerSource::OnDemand,
             route_locality: None,
+            pqc_matrix: None,
         }
     }
 
