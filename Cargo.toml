@@ -100,7 +100,7 @@ tower-http = { version = "0.7", features = ["catch-panic", "cors", "trace"] }
 
 # OWASP Argon2id & Zero-Leak Admin Provisioning
 argon2 = "0.6"
-rpassword = "7.5"
+rpassword = "8.0"
 zeroize = "1.9"
 
 [package.metadata.typst-bake]
