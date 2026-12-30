@@ -769,9 +769,11 @@
       font: 500 11px/1.4 var(--sans);
       color: var(--mut2);
       margin-top: 4px;
-      overflow: hidden;
+      /* overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: nowrap; */
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .burst-empty { font: 12.5px/1.55 var(--sans); color: var(--mut); }
 
@@ -2275,9 +2277,18 @@
           : avgMs <= 74 ? 'GLAM P50 ≤74ms'
           : avgMs <= 161 ? 'GLAM P75 ≤161ms'
           : 'GLAM >P75';
-        var rttSub = (rm.min_rtt_ms != null && rm.max_rtt_ms != null)
-          ? ('min ' + rm.min_rtt_ms + 'ms · max ' + rm.max_rtt_ms + 'ms · ' + glamTier)
-          : glamTier;
+        // var rttSub = (rm.min_rtt_ms != null && rm.max_rtt_ms != null)
+          // ? ('min ' + rm.min_rtt_ms + 'ms · max ' + rm.max_rtt_ms + 'ms · ' + glamTier)
+          // : glamTier;
+        var isSubMs = Boolean(rm.sub_ms_observed || rm.self_vantage_loopback);
+        var avgDisplay = avgMs === null ? '—'
+          : isSubMs ? (currentLang === 'en' ? '< 1 ms (Local Node)' : '< 1 ms (Nội bộ trạm đo)')
+          : (avgMs.toFixed(1) + ' ms');
+        var rttSub = isSubMs && rm.min_rtt_us != null
+          ? ('min ' + (rm.min_rtt_us / 1000).toFixed(2) + ' ms · ' + glamTier)
+          : (rm.min_rtt_ms != null && rm.max_rtt_ms != null)
+            ? ('min ' + rm.min_rtt_ms + 'ms · max ' + rm.max_rtt_ms + 'ms · ' + glamTier)
+            : glamTier;
 
         panel.innerHTML =
           '<div class="burst-header"><span>' + escapeHtml(dict.title) + '</span>' +
@@ -2286,7 +2297,8 @@
           '<div class="burst-grid">' +
             '<div class="burst-stat"><div class="burst-stat-label">' + escapeHtml(dict.avgRtt) + '</div>' +
               '<div class="burst-stat-val ' + (avgMs !== null && avgMs <= 74 ? 'ok' : (avgMs !== null && avgMs <= 250 ? 'warn' : 'crit')) + '">' +
-              (avgMs !== null ? avgMs.toFixed(1) + ' ms' : '—') + '</div>' +
+              /* (avgMs !== null ? avgMs.toFixed(1) + ' ms' : '—') */
+              escapeHtml(avgDisplay) + '</div>' +
               '<div class="burst-stat-sub">' + escapeHtml(rttSub) + '</div></div>' +
             '<div class="burst-stat"><div class="burst-stat-label">' + escapeHtml(dict.jitter) + '</div>' +
               '<div class="burst-stat-val ' + (jitterMs >= 30 ? 'crit' : (jitterMs >= 15 ? 'warn' : 'ok')) + '">' +
@@ -2945,10 +2957,10 @@
             : '<span class="rd">' + escapeHtml(isVi ? '✕ Thiếu Glue .vn' : '✕ Missing .vn Glue') + '</span>';
         }
         if (report.strict_glue_ready) {
-          return '<span class="mut">' + escapeHtml(isVi ? 'K/A .vn' : 'N/A (.vn)') + '</span> ' +
+          return '<span class="mut">' + escapeHtml(isVi ? 'N/A (.vn)' : 'N/A (.vn)') + '</span> ' +
             '<span class="gr">' + escapeHtml(isVi ? ('(✓ Glue ' + tld + ')') : ('(✓ ' + tld + ' Glue)')) + '</span>';
         }
-        return '<span class="mut">' + escapeHtml(isVi ? 'K/A .vn' : 'N/A (.vn)') + '</span> ' +
+        return '<span class="mut">' + escapeHtml(isVi ? 'N/A (.vn)' : 'N/A (.vn)') + '</span> ' +
           '<span class="rd">' + escapeHtml(isVi ? ('(✕ Thiếu Glue ' + tld + ')') : ('(✕ No ' + tld + ' Glue)')) + '</span>';
       }
 
@@ -3209,6 +3221,8 @@
         var v6Quic = unwrapTriState(m.ipv6_quic);
         var v4Tcp = unwrapTriState(m.ipv4_tcp);
         var v4Quic = unwrapTriState(m.ipv4_quic);
+        var hrr = unwrapTriState(m.insists_on_pq);
+        var t12 = unwrapTriState(m.tls12_downgrade_accepted);
 
         var primaryName = null;
         [v6Quic, v6Tcp, v4Quic, v4Tcp].forEach(function (r) {
@@ -3255,6 +3269,7 @@
         var allVerified = v6Verified.concat(v4Verified);
         var anyTcvn = allVerified.some(Boolean);
         var allTcvn = allVerified.length > 0 && allVerified.every(Boolean);
+        var isLegacyTls12Only = allVerified.length === 0 && t12.state === 'verified' && t12.value === true;
         var badgeCls = 'warn', badgeTxt = '';
 
         if (bh) {
@@ -3279,27 +3294,33 @@
         } else if (allVerified.length > 0) {
           badgeCls = 'crit';
           badgeTxt = isVi ? '● Chỉ Mật mã Cổ điển (Rủi ro HNDL)' : '● Classical Only (HNDL Risk)';
+        } else if (isLegacyTls12Only) {
+          badgeCls = 'crit';
+          badgeTxt = isVi ? '● Chỉ TLS 1.2 (Chưa hỗ trợ TLS 1.3 / PQC)' : '● Legacy TLS 1.2 Only (No TLS 1.3 / PQC)';
         } else {
-          badgeTxt = isVi ? '● Chưa xác định PQC' : '● PQC Undecided';
+          badgeTxt = isVi ? '● Chưa xác định (Cổng 443 không phản hồi)' : '● PQC Undecided (Port 443 Unreachable)';
         }
 
         var hasAnyQuic = v6Quic.state === 'verified' || v4Quic.state === 'verified';
-        var modGrp = primaryName || (isVi ? 'không kết nối' : 'unreachable');
+        var modGrp = primaryName
+          || (isLegacyTls12Only
+              ? (isVi ? 'Chỉ TLS 1.2 (Chưa hỗ trợ TLS 1.3)' : 'TLS 1.2 (No TLS 1.3)')
+              : (isVi ? 'Không kết nối cổng 443' : 'Port 443 Unreachable'));
         var legGrp = primaryName ? 'X25519' : modGrp;
         var h3Visit1 = !hasAnyQuic
-          ? (isVi ? 'Chưa bật HTTP/3 (Chỉ TCP TLS)' : 'No HTTP/3 QUIC (TCP TLS only)')
+          ? (isLegacyTls12Only
+              ? (isVi ? 'Chưa bật TLS 1.3 & HTTP/3' : 'No TLS 1.3 or HTTP/3')
+              : (isVi ? 'Chưa bật HTTP/3 (Chỉ TCP TLS)' : 'No HTTP/3 QUIC (TCP TLS only)'))
           : m.https_rr_advertises_h3
             ? (isVi ? 'H3 ngay lần đầu (Type-65 HTTPS)' : 'Visit-1 H3 (Type-65 HTTPS)')
             : (isVi ? 'H3 qua Alt-Svc (trễ 1 RTT lần đầu)' : 'H3 via Alt-Svc (+1 RTT on Visit 1)');
 
-        var hrr = unwrapTriState(m.insists_on_pq);
         var hrrChip = hrr.state === 'verified'
           ? (hrr.value
               ? '<span class="pqc-chip ok">' + (isVi ? '✓ Ưu tiên PQ (HRR): Ép dùng ML-KEM' : '✓ Server PQ Priority (HRR): Enforced') + '</span>'
               : '<span class="pqc-chip warn">' + (isVi ? '⚠ HRR: Theo thứ tự Client' : '⚠ HRR: Follows Client Order') + '</span>')
           : '';
 
-        var t12 = unwrapTriState(m.tls12_downgrade_accepted);
         var t12Chip = t12.state === 'verified'
           ? (!t12.value
               ? '<span class="pqc-chip ok">' + (isVi ? '✓ TLS 1.2: Đã khóa (Chỉ TLS 1.3)' : '✓ TLS 1.2: Disabled (TLS 1.3 Only)') + '</span>'
@@ -3307,20 +3328,52 @@
           : '';
 
         var ch = unwrapTriState(m.cert_horizon);
+        var x509 = m.x509_assessment || null;
         var certBytes = Number(m.cert_chain_bytes || 0);
         var certChip = '';
-        if (ch.state === 'verified' && ch.value) {
-          var certCls = 'ok', certLbl = 'ECDSA P-256 / Ed25519';
-          var cv = String(ch.value);
-          if (cv.indexOf('tcvn_ml_dsa') === 0) { certCls = 'ok'; certLbl = 'TCVN ML-DSA / HB-PQSign'; }
-          else if (cv.indexOf('classical_ecc') === 0) { certCls = 'ok'; certLbl = 'ECDSA P-256 / Ed25519'; }
-          else if (cv.indexOf('rsa3072') === 0) { certCls = 'warn'; certLbl = isVi ? 'RSA-3072/4096 (<2x biên Qubit)' : 'RSA-3072/4096 (<2x Qubit margin)'; }
-          else if (cv.indexOf('rsa2048') === 0) { certCls = 'warn'; certLbl = 'RSA-2048 (<1M Qubit)'; }
-          else if (cv.indexOf('rsa_legacy') === 0) { certCls = 'crit'; certLbl = 'RSA <2048'; }
+        if ((ch.state === 'verified' && ch.value) || x509) {
+          var certCls = 'ok', certLbl = 'ECDSA P-256';
+          var lk = x509 && x509.leaf_key;
+          if (lk === 'ecdsa_p256') { certCls = 'ok'; certLbl = 'ECDSA P-256 (prime256v1)'; }
+          else if (lk === 'ecdsa_p384') { certCls = 'ok'; certLbl = 'ECDSA P-384 (secp384r1)'; }
+          else if (lk === 'ecdsa_p521') { certCls = 'ok'; certLbl = 'ECDSA P-521 (secp521r1)'; }
+          else if (lk === 'ed25519') { certCls = 'ok'; certLbl = 'Ed25519 (RFC 8410)'; }
+          else if (lk === 'ed448') { certCls = 'ok'; certLbl = 'Ed448 (RFC 8410)'; }
+          else if (lk === 'ml_dsa44') { certCls = 'warn'; certLbl = 'ML-DSA-44 (Cat-2)'; }
+          else if (lk === 'ml_dsa65') { certCls = 'ok'; certLbl = 'TCVN / FIPS 204 ML-DSA-65'; }
+          else if (lk === 'ml_dsa87') { certCls = 'ok'; certLbl = 'TCVN / FIPS 204 ML-DSA-87'; }
+          else if (lk === 'slh_dsa') { certCls = 'ok'; certLbl = 'FIPS 205 SLH-DSA / HB-PQSign'; }
+          else if (lk === 'composite_ml_dsa_ecdsa') { certCls = 'ok'; certLbl = isVi ? 'Tổ hợp nguyên tử LAMPS (ML-DSA + ECDSA)' : 'LAMPS Atomic Composite (ML-DSA + ECDSA)'; }
+          else if (lk && typeof lk === 'object' && lk.rsa) {
+            var rb = Number(lk.rsa.bits || 2048);
+            var rq = Number(lk.rsa.shor_cuts_logical_qubits || 1388);
+            certCls = rb < 2048 ? 'crit' : 'warn';
+            certLbl = rb < 2048
+              ? ('RSA-' + rb + (isVi ? ' (Khóa yếu <2048)' : ' (Weak <2048)'))
+              : rb <= 2560
+                ? ('RSA-' + rb + (isVi ? (' (~' + rq + ' Qubit logic · Loại bỏ >2030)') : (' (~' + rq + ' Logical Qubits · Sunset >2030)')))
+                : ('RSA-' + rb + (isVi ? ' (Loại bỏ >2030)' : ' (Deprecated >2030)'));
+          } else if (ch.value) {
+            var cv = String(ch.value);
+            if (cv.indexOf('tcvn_ml_dsa') === 0) { certCls = 'ok'; certLbl = 'TCVN ML-DSA / HB-PQSign'; }
+            else if (cv.indexOf('classical_ecc') === 0) { certCls = 'ok'; certLbl = 'ECDSA P-256 / Ed25519'; }
+            else if (cv.indexOf('rsa3072') === 0) { certCls = 'warn'; certLbl = isVi ? 'RSA-3072/4096 (Loại bỏ >2030)' : 'RSA-3072/4096 (Sunset >2030)'; }
+            else if (cv.indexOf('rsa2048') === 0) { certCls = 'warn'; certLbl = isVi ? 'RSA-2048 (~1388 Qubit logic)' : 'RSA-2048 (~1388 Logical Qubits)'; }
+            else if (cv.indexOf('rsa_legacy') === 0) { certCls = 'crit'; certLbl = 'RSA <2048'; }
+          }
 
+          if (x509 && x509.issuer_display) certLbl += ' · CA: ' + x509.issuer_display;
+          if (x509 && x509.validity_days != null) {
+            certLbl += ' · ' + x509.validity_days + (isVi ? ' ngày' : 'd');
+            if (x509.exceeds_cabf_2027_100d_cap) certLbl += ' (>100d CA/B 2027)';
+          }
+          if (x509 && x509.silent_promotion_risk) {
+            certCls = 'warn';
+            certLbl += isVi ? ' · ⚠ Hybrid tách rời (Mặc định bỏ qua PQ)' : ' · ⚠ Separable Hybrid (Unenforced PQ)';
+          }
           if (certBytes > 4800) {
             certCls = 'warn';
-            certLbl += ' · ' + certBytes + ' B (' + (isVi ? 'cần nén RFC 8879 cho ML-DSA' : 'enable RFC 8879 for ML-DSA') + ')';
+            certLbl += ' · ' + certBytes + ' B (' + (isVi ? 'vượt QUIC 3x, cần nén RFC 8879' : 'enable RFC 8879 for QUIC 3x') + ')';
           } else if (certBytes > 0) {
             certLbl += ' (' + certBytes + ' B)';
           }
@@ -3346,7 +3399,7 @@
             ' · Safari/iOS 26+: ' + escapeHtml(modGrp) +
             ' · Firefox 136+: ' + escapeHtml(modGrp) +
             ' · iOS &lt;=18: ' + escapeHtml(legGrp) + '</span>' +
-            ' <span class="mut2">(' + escapeHtml(h3Visit1) + ')</span>' +
+            ' <span class="mut2">· ' + escapeHtml(h3Visit1) + '</span>' +
           '</div>' +
           metaRowHtml;
         panel.hidden = false;
@@ -3357,6 +3410,7 @@
         var thresholdMs = profileThresholdMs(profile);
         var staggerMs = profileStaggerMs(profile);
         var profName = profileDisplayName(profile);
+        var mxNotApplicable = Boolean(dossier.pqc_matrix && dossier.pqc_matrix.mx_status === 'not_applicable');
         var probeMs = typeof dossier.probe_rtt_ms === 'number' ? dossier.probe_rtt_ms : null;
         var penaltyMs = typeof dossier.fallback_penalty_ms === 'number' ? dossier.fallback_penalty_ms : 0;
         var verdict = String(dossier.hev3_verdict || '');
@@ -3477,7 +3531,8 @@
             vi: translateVulnerabilityStatusVi(vuln, dossier.domain),
             en: vuln
           };
-        } else if (strictChecked && !dossier.strict_glue_ready) {
+        // } else if (strictChecked && !dossier.strict_glue_ready) {
+        } else if (!dossier.mx_ipv6_ready && !mxNotApplicable) {
           var glueZoneLbl = isVn ? 'Glue .vn' : ('Glue TLD ' + (tld || ''));
           statusText = {
             vi: 'Cảnh báo: Thiếu ' + glueZoneLbl,
@@ -3531,6 +3586,7 @@
           web_ipv6_ready: Boolean(dossier.web_ipv6_ready),
           web_ipv6_reachable: Boolean(dossier.web_ipv6_reachable),
           mx_ipv6_ready: Boolean(dossier.mx_ipv6_ready),
+          mx_not_applicable: mxNotApplicable,
           ns_ipv6_ready: Boolean(dossier.ns_ipv6_ready),
           strict_glue_ready: Boolean(dossier.strict_glue_ready),
           strict_skipped: !strictChecked,
@@ -3606,7 +3662,8 @@
         var th = report.threshold_ms || currentThresholdMs();
         var timerNote = report.profile === 'firefox'
           ? ('50ms×2 / ' + th + 'ms Firefox HEv3')
-          : (th + 'ms ' + profName + (isVi ? ' bộ đếm HEv3' : ' HEv3 Timer'));
+          // : (th + 'ms ' + profName + (isVi ? ' bộ đếm HEv3' : ' HEv3 Timer'));
+          : (isVi ? ('Bộ đếm HEv3 ' + profName + ' · ' + th + ' ms') : (th + 'ms ' + profName + ' HEv3 Timer'));
         var svgFont = 'Inter,Segoe UI,Roboto,system-ui,sans-serif';
 
         if (report.is_ipv4_only) {
@@ -3956,7 +4013,10 @@
         $('a-web-reach').innerHTML = report.is_vantage_ipv4_only
           ? ('<span class="am">' + escapeHtml(tr('bool_vantage_skip')) + '</span>')
           : fmtBool(report.web_ipv6_reachable, false);
-        $('a-mx-ready').innerHTML = fmtBool(report.mx_ipv6_ready, false);
+        // $('a-mx-ready').innerHTML = fmtBool(report.mx_ipv6_ready, false);
+        $('a-mx-ready').innerHTML = report.mx_not_applicable
+          ? ('<span class="mut">' + escapeHtml(isVi ? 'Không áp dụng (Không có MX)' : 'N/A (No Mail MX)') + '</span>')
+          : fmtBool(report.mx_ipv6_ready, false);
         $('a-ns-ready').innerHTML = fmtBool(report.ns_ipv6_ready, false);
         $('a-glue-ready').innerHTML = formatGlueCellHtml(report);
 
@@ -4143,7 +4203,11 @@
           $('q-rtt-' + fam).textContent = '–';
           $('q-avg-' + fam).textContent = '—';
           $('q-jit-' + fam).textContent = '—';
-          $('q-loss-' + fam).textContent = attempts ? loss + '%' : '—';
+          // $('q-loss-' + fam).textContent = attempts ? loss + '%' : '—';
+          var clientLacksIpv6 = fam === 'ipv6' && !liveConnState.ipv6Addr && liveConnState.ipFamily !== 'ipv6';
+          $('q-loss-' + fam).textContent = !attempts ? '—'
+            : clientLacksIpv6 ? (currentLang === 'en' ? 'N/A' : 'Không áp dụng')
+            : (loss + '%');
           return;
         }
 

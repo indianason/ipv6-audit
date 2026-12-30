@@ -304,6 +304,7 @@ pub async fn resilient_a_lookup(
         .collect())
 }
 
+/*
 /// Checks if at least one Mail Exchange (MX) server supports IPv6 (bounded `.take(6)`).
 pub(super) async fn check_mx_ipv6(resolver: &TokioResolver, domain: &str) -> bool {
     let mx_records = match resilient_dns_lookup(resolver, domain, RecordType::MX).await {
@@ -347,6 +348,61 @@ pub(super) async fn check_mx_ipv6(resolver: &TokioResolver, domain: &str) -> boo
         );
     }
     false
+}
+*/
+
+/// Checks if at least one Mail Exchange (MX) server supports IPv6 (bounded `.take(6)`).
+pub(super) async fn check_mx_ipv6(
+    resolver: &TokioResolver,
+    domain: &str,
+) -> crate::domain::pqc::MxIpv6Status {
+    use crate::domain::pqc::MxIpv6Status;
+
+    let mx_records = match resilient_dns_lookup(resolver, domain, RecordType::MX).await {
+        Ok(Some(records)) => records,
+        Ok(None) => {
+            debug!(
+                domain,
+                "No MX records published (NODATA/NXDOMAIN) -> NotApplicable"
+            );
+            return MxIpv6Status::NotApplicable;
+        }
+        Err(err) => {
+            warn!(domain, error = %err, "MX lookup failed across primary and Anycast DNS");
+            return MxIpv6Status::MissingIpv6;
+        }
+    };
+
+    let mut saw_mx = false;
+    for record in mx_records.answers().iter().take(6) {
+        if let RData::MX(mx) = &record.data {
+            let exchange = mx.exchange.to_ascii();
+            if exchange == "." || exchange.is_empty() {
+                info!(domain, "RFC 7505 Null MX detected; domain accepts no mail");
+                return MxIpv6Status::NotApplicable;
+            }
+            saw_mx = true;
+            if resilient_aaaa_lookup(resolver, &exchange)
+                .await
+                .is_ok_and(|ips| {
+                    ips.into_iter()
+                        .any(|ip| is_publicly_auditable_ip(IpAddr::V6(ip)))
+                })
+            {
+                return MxIpv6Status::VerifiedIpv6;
+            }
+            debug!(domain, exchange, "MX host lacks IPv6 AAAA record");
+        }
+    }
+
+    if !saw_mx {
+        return MxIpv6Status::NotApplicable;
+    }
+    warn!(
+        domain,
+        "MX records exist, but zero mail gateways publish IPv6 AAAA records"
+    );
+    MxIpv6Status::MissingIpv6
 }
 
 /// Checks if at least one Authoritative Nameserver (NS) supports IPv6 (bounded `.take(6)`).

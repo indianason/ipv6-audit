@@ -20,7 +20,7 @@ const fn profile_stagger_ms(profile: BrowserProfile) -> u64 {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AuditReport {
     pub domain: String,
     pub web_ipv6_ready: bool,
@@ -61,6 +61,12 @@ pub struct AuditReport {
     /// Carries the full 4-leg matrix in RAM for Typst PDF cards while staying invisible to `csv::Writer`.
     #[serde(skip)]
     pub pqc_detail: Option<DualStackPqcMatrix>,
+    #[serde(skip)]
+    pub mx_status_detail: Option<crate::domain::pqc::MxIpv6Status>,
+    #[serde(skip)]
+    pub audited_profile_detail: Option<BrowserProfile>,
+    #[serde(skip)]
+    pub rolling_detail: Option<RollingWindowMetrics>,
 }
 
 /*
@@ -108,6 +114,7 @@ impl From<&AuditDossier> for AuditReport {
             route_locality: d.route_locality.as_ref().map(|r| r.locality),
             route_summary: d.route_locality.as_ref().map(|r| r.summary_label.clone()),
             rtt_delta_ms: d.route_locality.as_ref().and_then(|r| r.rtt_delta_ms),
+            rolling_detail: d.rolling_metrics.clone(),
             ..Default::default()
         };
         if let Some(ref matrix) = d.pqc_matrix {
@@ -430,11 +437,21 @@ impl AuditReport {
         self.quic_h3_ready = Some(quic_ok);
         self.https_rr_h3 = Some(matrix.https_rr_advertises_h3);
         self.pqc_tcvn_parity = Some(matrix.parity_verdict());
-        self.pqc_primary_group = matrix.primary_group_name().map(str::to_string);
+        self.pqc_primary_group = matrix.primary_group_name().map(str::to_string).or_else(|| {
+            matrix
+                .is_legacy_tls12_only()
+                .then(|| "TLS1.2_ONLY".to_string())
+        });
         self.pqc_insists_on_pq = matrix.insists_on_pq.verified_opt();
         self.tls12_downgrade_accepted = matrix.tls12_downgrade_accepted.verified_opt();
         self.cert_quantum_horizon = matrix.cert_horizon.verified_opt();
         self.pqc_detail = Some(matrix.clone());
+        if let Some(mx) = matrix.mx_status {
+            self.mx_status_detail = Some(mx);
+        }
+        if let Some(prof) = matrix.audited_profile {
+            self.audited_profile_detail = Some(prof);
+        }
     }
 }
 

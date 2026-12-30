@@ -86,6 +86,32 @@ pub fn verify_local_pqc_provider_selftest() -> Result<(), DiagnosticsError> {
         ));
     }
 
+    // Drop-in addition right after checking `pub_len == 1216`:
+    let peer_keygen = X25519MLKEM768.start().map_err(|e| {
+        DiagnosticsError::PqcProviderSelfTest(format!(
+            "aws-lc-rs secondary X25519MLKEM768 KeyGen failed: {e}"
+        ))
+    })?;
+    let ek_a = active.pub_key();
+    let ek_b = peer_keygen.pub_key();
+    // Guard against RNG freeze, pointer-to-zero fault, or seed reuse across (t_hat, rho, x25519)
+    let is_uniform_byte = |slice: &[u8]| {
+        slice
+            .first()
+            .is_some_and(|&b| slice.iter().all(|&x| x == b))
+    };
+    if ek_a[..1152] == ek_b[..1152]
+        || ek_a[1152..1184] == ek_b[1152..1184]
+        || ek_a[1184..1216] == ek_b[1184..1216]
+        || is_uniform_byte(&ek_a[..1152])
+        || is_uniform_byte(&ek_a[1152..1184])
+        || is_uniform_byte(&ek_a[1184..1216])
+    {
+        return Err(DiagnosticsError::PqcProviderSelfTest(
+            "degenerate or repeated entropy detected in X25519MLKEM768 KeyGen slices".to_string(),
+        ));
+    }
+
     // Negative check 1: truncated 1,119-byte peer share MUST be rejected (expected 1,120 B).
     if active.complete(&[0xA5u8; 1119]).is_ok() {
         return Err(DiagnosticsError::PqcProviderSelfTest(

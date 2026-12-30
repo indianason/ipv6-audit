@@ -12,6 +12,9 @@ use tokio::task::JoinSet;
 use tracing::{error, info, warn};
 
 use crate::domain::locality::inspect_target_route_locality;
+use crate::domain::pqc::{
+    DualStackPqcMatrix, DualStackPqcParity, PqcContractVerdict, RelyingPartyPqcPolicy,
+};
 use crate::domain::primitives::{
     build_ipv6_http_client, build_resilient_resolver, format_vantage_ipv4_only_diagnosis,
     has_vantage_ipv6_egress, DomainReport,
@@ -31,6 +34,11 @@ pub struct BatchAuditConfig {
     pub strict_compliance: bool,
     pub enable_hev3: bool,
     pub profile: BrowserProfile,
+    pub pqc_policy: RelyingPartyPqcPolicy,
+    /// Practical 2027-2030 TCVN transport policy (`--pqc-policy kem-tcvn`): checks ML-KEM transport parity.
+    pub enforce_tcvn_kem_only: bool,
+    /// When true, exits with a non-zero status if any target fails `--pqc-policy` (strict CI mode).
+    pub enforce_pqc_gate: bool,
     pub lang: ReportLang,
 }
 
@@ -64,6 +72,13 @@ pub enum BatchError {
     CsvWrite(#[from] csv::Error),
     #[error("failed to generate Typst PDF report: {0}")]
     PdfRender(String),
+    #[error("ETRI PQC policy gate ({policy}) failed for {failed}/{total} target(s): {summary}")]
+    PqcPolicyGateFailed {
+        policy: String,
+        failed: usize,
+        total: usize,
+        summary: String,
+    },
 }
 
 /// Sanitizes single-target domains or IPv6 literals (e.g. `2606:4700:4700::1111`)
@@ -142,7 +157,6 @@ pub async fn synthesize_cli_audit_report(
         );
     }
 
-    /*
     let mut recon_dto = AuditReport {
         domain: report.domain.as_str().to_string(),
         web_ipv6_ready: report.web_ipv6_ready,
@@ -160,32 +174,9 @@ pub async fn synthesize_cli_audit_report(
             .map(|r| r.summary_label.clone()),
         rtt_delta_ms: report.route_locality.as_ref().and_then(|r| r.rtt_delta_ms),
         vulnerability_status: String::new(),
-    };
-
-    recon_dto.synthesize_full_diagnosis(
-        profile,
-        Some(&report.https_rr),
-        report.rolling_metrics.as_ref(),
-    );
-    */
-
-    let mut recon_dto = AuditReport {
-        domain: report.domain.as_str().to_string(),
-        web_ipv6_ready: report.web_ipv6_ready,
-        web_ipv6_reachable: report.web_ipv6_reachable,
-        mx_ipv6_ready: report.mx_ipv6_ready,
-        ns_ipv6_ready: report.ns_ipv6_ready,
-        strict_glue_ready: report.strict_glue_ready.unwrap_or(!strict_compliance),
-        probe_rtt_ms: report.probe_rtt_ms,
-        fallback_penalty_ms: report.fallback_penalty_ms,
-        hev3_verdict: Some(report.hev3_verdict),
-        route_locality: report.route_locality.as_ref().map(|r| r.locality),
-        route_summary: report
-            .route_locality
-            .as_ref()
-            .map(|r| r.summary_label.clone()),
-        rtt_delta_ms: report.route_locality.as_ref().and_then(|r| r.rtt_delta_ms),
-        vulnerability_status: String::new(),
+        mx_status_detail: Some(report.mx_status),
+        audited_profile_detail: Some(profile),
+        rolling_detail: report.rolling_metrics.clone(),
         ..Default::default()
     };
 
@@ -221,6 +212,9 @@ pub async fn run_cli_batch(cfg: BatchAuditConfig) -> Result<(), BatchError> {
         strict_compliance,
         enable_hev3,
         profile,
+        pqc_policy,
+        enforce_tcvn_kem_only,
+        enforce_pqc_gate,
         lang,
     } = cfg;
 
@@ -228,6 +222,9 @@ pub async fn run_cli_batch(cfg: BatchAuditConfig) -> Result<(), BatchError> {
     info!(
         concurrency,
         ?profile,
+        ?pqc_policy,
+        enforce_tcvn_kem_only,
+        enforce_pqc_gate,
         version = env!("CARGO_PKG_VERSION"),
         "Starting IPv6 Audit Engine for target: {target_display}"
     );
@@ -365,7 +362,10 @@ pub async fn run_cli_batch(cfg: BatchAuditConfig) -> Result<(), BatchError> {
         }
 
         match res {
-            Ok(Some(report)) => {
+            Ok(Some(mut report)) => {
+                if let Some(ref mut m) = report.pqc_matrix {
+                    m.evaluated_policy = Some(pqc_policy);
+                }
                 dossier.push(
                     synthesize_cli_audit_report(report, &resolver, strict_compliance, profile)
                         .await,
@@ -401,12 +401,120 @@ pub async fn run_cli_batch(cfg: BatchAuditConfig) -> Result<(), BatchError> {
     wtr.flush()?;
     info!("✅ Audit complete. CSV saved.");
 
-    info!(?lang, "Compiling executive PDF report to: {pdf_filename}");
+    info!(
+        ?lang,
+        ?pqc_policy,
+        "Compiling executive PDF report to: {pdf_filename}"
+    );
     report::generate_pdf_with_lang(&dossier, &pdf_filename, lang).map_err(|e| {
         error!("❌ Failed to generate PDF report: {e}");
         BatchError::PdfRender(e.to_string())
     })?;
     info!("✅ Executive PDF report saved to {pdf_filename}.");
+
+    // Summarize ETRI P0..P3 relying-party contract verdicts & transport ML-KEM readiness
+    let mut accept_hybrid = 0usize;
+    let mut accept_classical = 0usize;
+    let mut indeterminate = 0usize;
+    let mut rejected = 0usize;
+    let mut tcvn_kem_ready = 0usize;
+    let mut failing_gate_domains = Vec::new();
+
+    for rec in &dossier {
+        if rec.pqc_detail.as_ref().is_some_and(|m| {
+            matches!(
+                m.parity_verdict(),
+                DualStackPqcParity::FullDualStackTcvn | DualStackPqcParity::SingleStackTcvn
+            )
+        }) {
+            tcvn_kem_ready += 1;
+        }
+        let verdict = rec
+            .pqc_detail
+            .as_ref()
+            .map_or(PqcContractVerdict::Reject, |m| {
+                m.evaluate_pqc_policy(pqc_policy)
+            });
+        match verdict {
+            PqcContractVerdict::AcceptHybrid => accept_hybrid += 1,
+            PqcContractVerdict::AcceptClassical => accept_classical += 1,
+            PqcContractVerdict::Indeterminate => indeterminate += 1,
+            PqcContractVerdict::Reject => rejected += 1,
+        }
+        let kem_ok = rec.pqc_detail.as_ref().is_some_and(|m| {
+            matches!(
+                m.parity_verdict(),
+                DualStackPqcParity::FullDualStackTcvn | DualStackPqcParity::SingleStackTcvn
+            )
+        });
+        let fails_policy = if enforce_tcvn_kem_only {
+            !kem_ok
+        } else {
+            match pqc_policy {
+                RelyingPartyPqcPolicy::P0Legacy | RelyingPartyPqcPolicy::P1Opportunistic => {
+                    matches!(
+                        verdict,
+                        PqcContractVerdict::Reject | PqcContractVerdict::Indeterminate
+                    )
+                }
+                RelyingPartyPqcPolicy::P2HybridRequired | RelyingPartyPqcPolicy::P3Continuity => {
+                    verdict != PqcContractVerdict::AcceptHybrid
+                }
+            }
+        };
+        if fails_policy {
+            let reason = if enforce_tcvn_kem_only {
+                format!(
+                    "{:?}",
+                    rec.pqc_detail.as_ref().map_or(
+                        DualStackPqcParity::Undecided,
+                        DualStackPqcMatrix::parity_verdict
+                    )
+                )
+            } else {
+                format!("{verdict:?}")
+            };
+            failing_gate_domains.push(format!("{} ({reason})", rec.domain));
+        }
+    }
+
+    info!(
+        ?pqc_policy,
+        tcvn_kem_ready,
+        accept_hybrid,
+        accept_classical,
+        indeterminate,
+        rejected,
+        total = dossier.len(),
+        "ETRI X.509 & TCVN ML-KEM relying-party policy summary completed"
+    );
+
+    if !failing_gate_domains.is_empty() {
+        if enforce_pqc_gate {
+            return Err(BatchError::PqcPolicyGateFailed {
+                policy: if enforce_tcvn_kem_only {
+                    "KemTcvn".to_string()
+                } else {
+                    format!("{pqc_policy:?}")
+                },
+                failed: failing_gate_domains.len(),
+                total: dossier.len(),
+                summary: failing_gate_domains.join(", "),
+            });
+        }
+        if matches!(
+            pqc_policy,
+            RelyingPartyPqcPolicy::P2HybridRequired | RelyingPartyPqcPolicy::P3Continuity
+        ) {
+            warn!(
+                ?pqc_policy,
+                tcvn_kem_ready,
+                non_hybrid_targets = failing_gate_domains.len(),
+                total_targets = dossier.len(),
+                "Targets lack CA-issued PQC / LAMPS Atomic Composite X.509 certificates required for strict ETRI P2/P3 AcceptHybrid (pass --enforce-pqc-gate to fail CI exit)"
+            );
+        }
+    }
 
     Ok(())
 }
@@ -429,8 +537,13 @@ mod tests {
 
     #[test]
     fn reader_collector_skips_comments_prose_and_deduplicates() {
-        let raw =
-            "# Target manifest\n\nhttps://new.ap.vn/login\nPlain prose note\nnew.ap.vn\nvnnic.vn\n";
+        let raw = "# Target manifest
+
+https://new.ap.vn/login
+Plain prose note
+new.ap.vn
+vnnic.vn
+";
         let stats = collect_targets_from_reader(Cursor::new(raw)).unwrap();
 
         assert_eq!(stats.non_empty_lines, 4);

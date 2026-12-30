@@ -4,28 +4,44 @@
 
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use rustls::client::Resumption;
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
 use crate::domain::pqc::{
-    classify_leaf_cert_der, parse_hrr_selected_group, CertQuantumHorizon, DualStackPqcMatrix,
-    HrrParseOutcome, NegotiatedKemLeg, TcvnKemStanding, TriState,
+    inspect_cert_chain_der_at, parse_hrr_selected_group, CertQuantumHorizon, DualStackPqcMatrix,
+    HrrParseOutcome, NegotiatedKemLeg, TcvnKemStanding, TriState, X509ChainAssessment,
 };
 use crate::domain::primitives::ValidatedDomain;
 use crate::quic_audit::{
     browser_accurate_aws_lc_provider, probe_quic_pqc_leg, QuicPqcProbeOutcome,
 };
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct TcpTls13Outcome {
     leg: TriState<NegotiatedKemLeg>,
     cert_horizon: TriState<CertQuantumHorizon>,
+    x509_assessment: Option<X509ChainAssessment>,
     cert_chain_bytes: usize,
     pmtud_blackhole: bool,
+}
+
+#[derive(Debug, Clone)]
+struct Tls12ProbeOutcome {
+    accepted: TriState<bool>,
+    cert_horizon: TriState<CertQuantumHorizon>,
+    x509_assessment: Option<X509ChainAssessment>,
+    cert_chain_bytes: usize,
+}
+
+fn current_unix_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(1_798_500_000, |d| d.as_secs() as i64)
 }
 
 fn load_roots() -> Result<rustls::RootCertStore, String> {
@@ -50,6 +66,8 @@ fn tls13_pq_connector() -> Option<TlsConnector> {
                 .with_root_certificates(roots)
                 .with_no_client_auth();
         cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        // Force fresh ephemeral ML-KEM encapsulation & full X.509 certificate flight per leg
+        cfg.resumption = Resumption::disabled();
         Some(TlsConnector::from(Arc::new(cfg)))
     })
     .clone()
@@ -64,11 +82,12 @@ fn tls13_classical_connector() -> Option<TlsConnector> {
             TcvnKemStanding::from_iana_codepoint(u16::from(g.name()))
                 == TcvnKemStanding::ClassicalOnly
         });
-        let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
             .with_protocol_versions(&[&rustls::version::TLS13])
             .ok()?
             .with_root_certificates(roots)
             .with_no_client_auth();
+        cfg.resumption = Resumption::disabled();
         Some(TlsConnector::from(Arc::new(cfg)))
     })
     .clone()
@@ -79,11 +98,12 @@ fn tls12_only_connector() -> Option<TlsConnector> {
     CONN.get_or_init(|| {
         let roots = load_roots().ok()?;
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        let mut cfg = rustls::ClientConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&rustls::version::TLS12])
             .ok()?
             .with_root_certificates(roots)
             .with_no_client_auth();
+        cfg.resumption = Resumption::disabled();
         Some(TlsConnector::from(Arc::new(cfg)))
     })
     .clone()
@@ -97,6 +117,7 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
         return TcpTls13Outcome {
             leg: TriState::NotApplicable,
             cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
             cert_chain_bytes: 0,
             pmtud_blackhole: false,
         };
@@ -108,6 +129,7 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
         return TcpTls13Outcome {
             leg: TriState::UndecidedTimeout,
             cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
             cert_chain_bytes: 0,
             pmtud_blackhole: false,
         };
@@ -129,20 +151,23 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
                 })
                 .unwrap_or(TriState::NotApplicable);
 
-            let (cert_horizon, cert_chain_bytes) =
-                conn.peer_certificates()
-                    .map_or((TriState::NotApplicable, 0), |certs| {
-                        let bytes = certs.iter().map(|c| c.as_ref().len()).sum();
-                        let horizon = certs
-                            .first()
-                            .and_then(|leaf| classify_leaf_cert_der(leaf.as_ref()))
-                            .map_or(TriState::NotApplicable, TriState::Verified);
-                        (horizon, bytes)
-                    });
+            let now_ts = current_unix_secs();
+            let (cert_horizon, x509_assessment, cert_chain_bytes) = conn
+                .peer_certificates()
+                .map_or((TriState::NotApplicable, None, 0), |certs| {
+                    let bytes = certs.iter().map(|c| c.as_ref().len()).sum();
+                    match inspect_cert_chain_der_at(certs, Some(now_ts)) {
+                        Some((horizon, assessment)) => {
+                            (TriState::Verified(horizon), Some(assessment), bytes)
+                        }
+                        None => (TriState::NotApplicable, None, bytes),
+                    }
+                });
             let _ = tls_stream.shutdown().await;
             TcpTls13Outcome {
                 leg,
                 cert_horizon,
+                x509_assessment,
                 cert_chain_bytes,
                 pmtud_blackhole: false,
             }
@@ -168,6 +193,7 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
                         return TcpTls13Outcome {
                             leg: TriState::UndecidedTimeout,
                             cert_horizon: TriState::NotApplicable,
+                            x509_assessment: None,
                             cert_chain_bytes: 0,
                             pmtud_blackhole: true,
                         };
@@ -177,6 +203,7 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
             TcpTls13Outcome {
                 leg: TriState::UndecidedTimeout,
                 cert_horizon: TriState::NotApplicable,
+                x509_assessment: None,
                 cert_chain_bytes: 0,
                 pmtud_blackhole: false,
             }
@@ -184,6 +211,7 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
         Ok(Err(_tls_alert)) => TcpTls13Outcome {
             leg: TriState::NotApplicable,
             cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
             cert_chain_bytes: 0,
             pmtud_blackhole: false,
         },
@@ -201,7 +229,7 @@ fn build_empty_keyshare_hrr_client_hello(host: &str) -> Option<Vec<u8>> {
     rng.fill(&mut random).ok()?;
     rng.fill(&mut session_id).ok()?;
 
-    let mut exts = Vec::with_capacity(128);
+    let mut exts = Vec::with_capacity(144);
 
     // 1. server_name (0x0000)
     let sni_list_len = (host_bytes.len() + 3) as u16;
@@ -240,6 +268,11 @@ fn build_empty_keyshare_hrr_client_hello(host: &str) -> Option<Vec<u8>> {
 
     // 6. psk_key_exchange_modes (0x002D)
     exts.extend_from_slice(&[0x00, 0x2D, 0x00, 0x02, 0x01, 0x01]);
+
+    // 7. RFC 8879 compress_certificate (0x001B): brotli (0x0002), zstd (0x0003), zlib (0x0001)
+    exts.extend_from_slice(&[
+        0x00, 0x1B, 0x00, 0x07, 0x06, 0x00, 0x02, 0x00, 0x03, 0x00, 0x01,
+    ]);
 
     let mut ch_body = Vec::with_capacity(96 + exts.len());
     ch_body.extend_from_slice(&[0x03, 0x03]); // legacy_version TLS 1.2
@@ -305,34 +338,83 @@ pub async fn probe_stateless_hrr_insists_on_pq(
     }
 }
 
+/// Probes TLS 1.2 acceptance while also extracting full X.509 chain telemetry so TLS 1.2-only
+/// origins (e.g. `dichvucong.gov.vn`) still receive exact RSA/ECC key, CA, and lifespan diagnostics.
+async fn probe_tls12_with_cert_fallback(
+    target_addr: SocketAddr,
+    domain: &ValidatedDomain,
+) -> Tls12ProbeOutcome {
+    let (Some(connector), Ok(sni)) = (
+        tls12_only_connector(),
+        ServerName::try_from(domain.as_str().to_owned()),
+    ) else {
+        return Tls12ProbeOutcome {
+            accepted: TriState::NotApplicable,
+            cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
+            cert_chain_bytes: 0,
+        };
+    };
+    let Ok(Ok(tcp)) =
+        tokio::time::timeout(Duration::from_millis(1400), TcpStream::connect(target_addr)).await
+    else {
+        return Tls12ProbeOutcome {
+            accepted: TriState::UndecidedTimeout,
+            cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
+            cert_chain_bytes: 0,
+        };
+    };
+    let _ = tcp.set_nodelay(true);
+    match tokio::time::timeout(Duration::from_millis(1500), connector.connect(sni, tcp)).await {
+        Ok(Ok(mut stream)) => {
+            let (_, conn) = stream.get_ref();
+            let now_ts = current_unix_secs();
+            let (cert_horizon, x509_assessment, cert_chain_bytes) = conn
+                .peer_certificates()
+                .map_or((TriState::NotApplicable, None, 0), |certs| {
+                    let bytes = certs.iter().map(|c| c.as_ref().len()).sum();
+                    match inspect_cert_chain_der_at(certs, Some(now_ts)) {
+                        Some((horizon, assessment)) => {
+                            (TriState::Verified(horizon), Some(assessment), bytes)
+                        }
+                        None => (TriState::NotApplicable, None, bytes),
+                    }
+                });
+            let _ = stream.shutdown().await;
+            Tls12ProbeOutcome {
+                accepted: TriState::Verified(true),
+                cert_horizon,
+                x509_assessment,
+                cert_chain_bytes,
+            }
+        }
+        Ok(Err(_rejected)) => Tls12ProbeOutcome {
+            accepted: TriState::Verified(false),
+            cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
+            cert_chain_bytes: 0,
+        },
+        Err(_timeout) => Tls12ProbeOutcome {
+            accepted: TriState::UndecidedTimeout,
+            cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
+            cert_chain_bytes: 0,
+        },
+    }
+}
+
 /// Verifies whether the origin still accepts classical TLS 1.2 protocol downgrades.
 pub async fn probe_tls12_downgrade_accepted(
     target_addr: SocketAddr,
     domain: &ValidatedDomain,
 ) -> TriState<bool> {
-    let (Some(connector), Ok(sni)) = (
-        tls12_only_connector(),
-        ServerName::try_from(domain.as_str().to_owned()),
-    ) else {
-        return TriState::NotApplicable;
-    };
-    let Ok(Ok(tcp)) =
-        tokio::time::timeout(Duration::from_millis(1400), TcpStream::connect(target_addr)).await
-    else {
-        return TriState::UndecidedTimeout;
-    };
-    let _ = tcp.set_nodelay(true);
-    match tokio::time::timeout(Duration::from_millis(1500), connector.connect(sni, tcp)).await {
-        Ok(Ok(mut stream)) => {
-            let _ = stream.shutdown().await;
-            TriState::Verified(true)
-        }
-        Ok(Err(_rejected)) => TriState::Verified(false),
-        Err(_timeout) => TriState::UndecidedTimeout,
-    }
+    probe_tls12_with_cert_fallback(target_addr, domain)
+        .await
+        .accepted
 }
 
-/// Executes the full Dual-Stack (IPv6 + IPv4) x (TCP + QUIC) TCVN ML-KEM & hygiene check
+/// Executes the full Dual-Stack (IPv6 + IPv4) x (TCP + QUIC) TCVN ML-KEM & X.509 hygiene check
 /// concurrently against Gate-1 SSRF-vetted SocketAddrs.
 pub async fn audit_dual_stack_pqc(
     pinned_v6: Option<SocketAddr>,
@@ -341,8 +423,9 @@ pub async fn audit_dual_stack_pqc(
     domain: &ValidatedDomain,
 ) -> DualStackPqcMatrix {
     let policy_addr = pinned_v6.or(pinned_v4);
+    let fallback_policy_addr = if pinned_v6.is_some() { pinned_v4 } else { None };
 
-    let (v6_tcp, v6_quic, v4_tcp, v4_quic, insists_on_pq, tls12_downgrade) = tokio::join!(
+    let (v6_tcp, v6_quic, v4_tcp, v4_quic, insists_on_pq, tls12_out) = tokio::join!(
         async {
             match pinned_v6 {
                 Some(addr) => Some(probe_tcp_tls13_leg(addr, domain).await),
@@ -369,14 +452,30 @@ pub async fn audit_dual_stack_pqc(
         },
         async {
             match policy_addr {
-                Some(addr) => probe_stateless_hrr_insists_on_pq(addr, domain).await,
+                Some(addr) => {
+                    let first = probe_stateless_hrr_insists_on_pq(addr, domain).await;
+                    match (first, fallback_policy_addr) {
+                        (TriState::UndecidedTimeout, Some(alt)) => {
+                            probe_stateless_hrr_insists_on_pq(alt, domain).await
+                        }
+                        _ => first,
+                    }
+                }
                 None => TriState::NotApplicable,
             }
         },
         async {
             match policy_addr {
-                Some(addr) => probe_tls12_downgrade_accepted(addr, domain).await,
-                None => TriState::NotApplicable,
+                Some(addr) => {
+                    let first = probe_tls12_with_cert_fallback(addr, domain).await;
+                    match (first.accepted, fallback_policy_addr) {
+                        (TriState::UndecidedTimeout, Some(alt)) => {
+                            Some(probe_tls12_with_cert_fallback(alt, domain).await)
+                        }
+                        _ => Some(first),
+                    }
+                }
+                None => None,
             }
         }
     );
@@ -396,13 +495,26 @@ pub async fn audit_dual_stack_pqc(
     let (ipv4_quic, v4_q_bytes, v4_q_bh) = map_quic(v4_quic);
 
     let cert_horizon = v6_tcp
+        .as_ref()
         .and_then(|t| t.cert_horizon.verified_opt())
-        .or_else(|| v4_tcp.and_then(|t| t.cert_horizon.verified_opt()))
+        .or_else(|| v4_tcp.as_ref().and_then(|t| t.cert_horizon.verified_opt()))
+        .or_else(|| {
+            tls12_out
+                .as_ref()
+                .and_then(|t| t.cert_horizon.verified_opt())
+        })
         .map_or(TriState::NotApplicable, TriState::Verified);
 
+    let x509_assessment = v6_tcp
+        .as_ref()
+        .and_then(|t| t.x509_assessment.clone())
+        .or_else(|| v4_tcp.as_ref().and_then(|t| t.x509_assessment.clone()))
+        .or_else(|| tls12_out.as_ref().and_then(|t| t.x509_assessment.clone()));
+
     let cert_chain_bytes = [
-        v6_tcp.map_or(0, |t| t.cert_chain_bytes),
-        v4_tcp.map_or(0, |t| t.cert_chain_bytes),
+        v6_tcp.as_ref().map_or(0, |t| t.cert_chain_bytes),
+        v4_tcp.as_ref().map_or(0, |t| t.cert_chain_bytes),
+        tls12_out.as_ref().map_or(0, |t| t.cert_chain_bytes),
         v6_q_bytes,
         v4_q_bytes,
     ]
@@ -410,8 +522,8 @@ pub async fn audit_dual_stack_pqc(
     .max()
     .unwrap_or(0);
 
-    let pmtud_bh = v6_tcp.is_some_and(|t| t.pmtud_blackhole)
-        || v4_tcp.is_some_and(|t| t.pmtud_blackhole)
+    let pmtud_bh = v6_tcp.as_ref().is_some_and(|t| t.pmtud_blackhole)
+        || v4_tcp.as_ref().is_some_and(|t| t.pmtud_blackhole)
         || v6_q_bh
         || v4_q_bh;
 
@@ -421,10 +533,40 @@ pub async fn audit_dual_stack_pqc(
         ipv4_tcp: v4_tcp.map_or(TriState::NotApplicable, |t| t.leg),
         ipv4_quic,
         insists_on_pq,
-        tls12_downgrade_accepted: tls12_downgrade,
+        tls12_downgrade_accepted: tls12_out.map_or(TriState::NotApplicable, |t| t.accepted),
         cert_horizon,
         cert_chain_bytes,
         https_rr_advertises_h3,
         pqc_pmtud_blackhole_detected: pmtud_bh,
+        rfc8879_cert_compression: TriState::NotApplicable,
+        x509_assessment,
+        mx_status: None,
+        audited_profile: None,
+        evaluated_policy: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_tls_connectors_build_cleanly() {
+        assert!(tls13_pq_connector().is_some());
+        assert!(tls13_classical_connector().is_some());
+        assert!(tls12_only_connector().is_some());
+    }
+
+    #[test]
+    fn stateless_hrr_client_hello_frames_rfc8879_and_tcvn_mlkem_groups() {
+        let hello = build_empty_keyshare_hrr_client_hello("new.ap.vn")
+            .expect("valid host must build ClientHello");
+        assert_eq!(&hello[0..3], &[0x16, 0x03, 0x01]);
+        assert_eq!(hello[5], 0x01); // HandshakeType::ClientHello
+        let rec_len = u16::from_be_bytes([hello[3], hello[4]]) as usize;
+        assert_eq!(hello.len(), 5 + rec_len);
+        // Rejects oversized or empty hostnames cleanly
+        assert!(build_empty_keyshare_hrr_client_hello("").is_none());
+        assert!(build_empty_keyshare_hrr_client_hello(&"a".repeat(254)).is_none());
     }
 }

@@ -1,22 +1,83 @@
+# .github/dependabot.yml
 version: 2
-updates:
-  - package-ecosystem: "cargo"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    groups:
-      cargo-minor-and-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
 
+updates:
+  # 1. GitHub Actions Workflow Supply-Chain Hardening (40-char commit SHA updates)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+      time: "08:30"
+      timezone: "Asia/Ho_Chi_Minh"
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
+      # Allow runner egress-security patches to surface faster
+      exclude:
+        - "step-security/harden-runner"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci(deps)"
+    labels:
+      - "dependencies"
+      - "github-actions"
     groups:
       github-actions:
+        applies-to: version-updates
         patterns:
           - "*"
+
+  # 2. Rust / Cargo Crate Dependencies (Split: Crypto/QUIC vs. Safe Minor/Patch)
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:45"
+      timezone: "Asia/Ho_Chi_Minh"
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 4
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+    labels:
+      - "dependencies"
+      - "rust"
+    groups:
+      # High-sensitivity TLS 1.3, PQC (ML-KEM/ML-DSA), QUIC & Auth stack — reviewed standalone
+      crypto-and-quic:
+        applies-to: version-updates
+        patterns:
+          - "rustls*"
+          - "tokio-rustls"
+          - "quinn*"
+          - "aws-lc*"
+          - "argon2*"
+          - "zeroize*"
+          - "sqlx*"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Routine runtime, CLI, telemetry & reporting minor/patch updates
+      cargo-minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "rustls*"
+          - "tokio-rustls"
+          - "quinn*"
+          - "aws-lc*"
+          - "argon2*"
+          - "zeroize*"
+          - "sqlx*"
+        update-types:
+          - "minor"
+          - "patch"
