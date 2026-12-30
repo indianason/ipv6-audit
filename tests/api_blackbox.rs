@@ -447,45 +447,118 @@ async fn landing_page_enforces_zero_cdn_bloat_zalo_og_and_pdpl_footer() {
         .starts_with(b"\x89PNG\r\n\x1a\n"));
 }
 
-/*
 #[tokio::test]
-async fn landing_page_enforces_zero_cdn_bloat_zalo_og_and_pdpl_footer() {
-    // Replace `build_test_app()` with the router helper already used in tests/api_blackbox.rs
-    let app = build_test_app().await;
+async fn stage2_enforces_ciso_hero_order_humanized_gates_wcag_contrast_and_below_results_cta() {
+    let app = spawn_app().await;
 
-    let res = tower::ServiceExt::oneshot(
-        app.clone(),
-        axum::http::Request::builder().uri("/").body(axum::body::Body::empty()).unwrap(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let res = app
+        .client
+        .get(format!("{}/", app.base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let html = res.text().await.unwrap();
 
-    let body_bytes = http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes();
-    let html = std::str::from_utf8(&body_bytes).expect("utf-8 html");
+    // 1. CISO-First Hero Layout: #audit scanner leads above the fold ahead of #race lab
+    let nav_start = html.find("<nav class=\"site-nav\"").expect("primary nav");
+    let nav_audit = html[nav_start..]
+        .find("href=\"#audit\"")
+        .expect("#audit nav link");
+    let nav_race = html[nav_start..]
+        .find("href=\"#race\"")
+        .expect("#race nav link");
+    assert!(
+        nav_audit < nav_race,
+        "primary navigation must prioritize #audit ahead of #race"
+    );
 
-    // 1. Zero third-party script CDNs (prevents tea01 supply-chain & render-blocking anti-patterns)
-    for banned in ["cdn.tailwindcss.com", "unpkg.com", "cdn.jsdelivr.net", "admin-ajax.php"] {
-        assert!(!html.contains(banned), "banned third-party dependency found: {banned}");
+    let audit_pos = html.find("id=\"audit\"").expect("#audit section");
+    let burst_pos = html
+        .find("id=\"audit-burst-panel\"")
+        .expect("Gate-4 burst panel");
+    let pqc_pos = html
+        .find("id=\"audit-pqc-panel\"")
+        .expect("Gate-6 PQC panel");
+    let wf_pos = html
+        .find("id=\"waterfall-chart-area\"")
+        .expect("SVG waterfall container");
+    let cta_pos = html
+        .find("id=\"tvn-rescue-cta\"")
+        .expect("consultative post-audit CTA");
+    let race_pos = html.find("id=\"race\"").expect("#race section");
+    let api_pos = html.find("id=\"api\"").expect("#api section");
+
+    assert!(
+        audit_pos < race_pos && race_pos < api_pos,
+        "expected CISO-first section order: #audit -> #race -> #api"
+    );
+
+    // 2. Below-Results Consultative CTA: renders strictly after all evidence cards & waterfall
+    assert!(
+        burst_pos < pqc_pos && pqc_pos < wf_pos && wf_pos < cta_pos && cta_pos < race_pos,
+        "#tvn-rescue-cta must sit below diagnostic panels and the waterfall chart"
+    );
+    assert!(
+        html.contains("rescue-scope") && html.contains("PQ-Edge"),
+        "consultative CTA must define explicit PQ-Edge perimeter SLA scope terms"
+    );
+
+    // 3. Humanized 6-Gate Architecture Titles above #api (zero raw snake_case DTO keys in CISO UI)
+    let above_api = &html[..api_pos];
+    for humanized_gate in [
+        "Cổng 1A",
+        "Cổng 1B",
+        "Cổng 1C",
+        "Cổng 1D",
+        "Cổng 3",
+        "Cổng 5",
+    ] {
+        assert!(
+            above_api.contains(humanized_gate),
+            "missing humanized gate label '{humanized_gate}' in #audit grid"
+        );
+    }
+    for raw_identifier in [
+        "web_ipv6_ready",
+        "web_ipv6_reachable",
+        "mx_ipv6_ready",
+        "ns_ipv6_ready",
+        "strict_glue_ready",
+        "fallback_penalty_ms",
+        "--strict-compliance",
+    ] {
+        assert!(
+            !above_api.contains(raw_identifier),
+            "raw DTO/CLI token '{raw_identifier}' leaked into executive UI above #api"
+        );
     }
 
-    // 2. Semantic H1, Zalo Open Graph, JSON-LD & PDPL /24 /48 disclosure
-    assert_eq!(html.matches("<h1").count(), 1, "page must have exactly one semantic <h1>");
-    assert!(html.contains(r#"property="og:image""#) && html.contains("/og-card.png"));
-    assert!(html.contains(r#"type="application/ld+json""#));
-    assert!(html.contains("/24") && html.contains("/48"), "PDPL masking notice required");
+    // Raw JSON schema keys remain documented inside #api for engineers & CI/CD scripts
+    let api_and_below = &html[api_pos..];
+    for schema_field in [
+        "web_ipv6_ready",
+        "strict_glue_ready",
+        "fallback_penalty_ms",
+        "pqc_matrix",
+    ] {
+        assert!(
+            api_and_below.contains(schema_field),
+            "expected JSON field '{schema_field}' documented in #api"
+        );
+    }
 
-    // 3. Verify /og-card.png serves a real PNG with immutable caching for ZaloBot / Teams
-    let og_res = tower::ServiceExt::oneshot(
-        app,
-        axum::http::Request::builder()
-            .uri("/og-card.png")
-            .body(axum::body::Body::empty())
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(og_res.status(), axum::http::StatusCode::OK);
-    assert_eq!(og_res.headers()["content-type"], "image/png");
+    // 4. WCAG AA/AAA Muted Contrast Tokens (>= 6.3:1) & Active Fallback Mobile Sticky Dock
+    assert!(
+        html.contains("--mut: #a3b1c2;") && html.contains("--mut2: #8b9bb0;"),
+        "expected upgraded WCAG AA/AAA muted text tokens"
+    );
+    assert!(
+        !html.contains("7d8590") && !html.contains("566072"),
+        "legacy low-contrast muted hex colors must be purged"
+    );
+    assert!(
+        html.contains("id=\"tvn-mobile-dock\" class=\"mobile-dock\" data-mode=\"nav\""),
+        "mobile sticky dock must provide fallback quick-jump navigation when contacts are unset"
+    );
 }
-*/

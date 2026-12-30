@@ -37,8 +37,8 @@
     :root {
       --bg: #0a0e14;
       --fg: #e6edf3;
-      --mut: #7d8590;
-      --mut2: #566072;
+      --mut: #a3b1c2;
+      --mut2: #8b9bb0;
       --bd: #ffffff1a;
       --bd2: #ffffff0d;
       --surface: #ffffff06;
@@ -159,11 +159,11 @@
     .ver-tag { font: 12px/1 var(--mono); color: var(--mut2); }
     @media (max-width: 680px) { .site-nav { display: none; } }
 
-    /* Hero */
+    /* Hero (CISO-First Enterprise Domain Audit Above the Fold) */
     .hero {
       position: relative;
       overflow: hidden;
-      padding: 58px 20px 72px;
+      padding: 46px 20px 60px;
       background: radial-gradient(ellipse 70% 50% at 50% -10%, #22d3ee0f 0%, transparent 70%);
     }
     .grid-bg {
@@ -176,7 +176,38 @@
       background-size: 48px 48px;
     }
     .hero-inner { position: relative; }
-    .hero-head { text-align: center; margin-bottom: 42px; }
+    .hero-head { text-align: center; margin-bottom: 28px; }
+    .hero-mandates {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .mandate-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font: 600 11.5px/1.35 var(--sans);
+      color: var(--fg);
+      background: #ffffff08;
+      border: 1px solid var(--bd);
+    }
+    .mandate-chip b { color: var(--cy); font-family: var(--mono); font-weight: 700; }
+    .api-schema {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: 8px;
+      background: #0d1117;
+      border: 1px solid var(--bd2);
+      font: 12.5px/1.6 var(--sans);
+      color: var(--mut);
+    }
+    .api-schema b { color: var(--fg); }
+    .api-schema code { color: var(--cy); }
     .pill {
       display: inline-flex;
       align-items: center;
@@ -282,7 +313,7 @@
       padding: 8px 30px 8px 12px;
       border-radius: 8px;
       font: 500 13px/1.35 var(--sans);
-      background: #0d121a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237d8590' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") no-repeat right 10px center;
+      background: #0d121a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a3b1c2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") no-repeat right 10px center;
       border: 1px solid var(--bd);
       color: var(--fg);
       cursor: pointer;
@@ -345,7 +376,7 @@
     }
     .lane-ipv4 .fam-chip { background: #e8953a33; border: 1px solid var(--am); color: var(--am); }
     .lane-ipv6 .fam-chip { background: #22d3ee33; border: 1px solid var(--cy); color: var(--cy); }
-    .lane.dim .fam-chip { border-color: #ffffff18; color: #6b7280; background: #ffffff08; }
+    .lane.dim .fam-chip { border-color: #ffffff18; color: var(--mut2); background: #ffffff08; }
     .lane-ms { font: 10.5px/1.2 var(--mono); color: var(--mut); white-space: nowrap; }
 
     .track {
@@ -429,7 +460,7 @@
     .sw.ttfb { background: var(--ttfb); }
     .sw.dl { background: var(--dl); }
     .sw.trap { background: var(--red); }
-    .lg-hint { opacity: .75; }
+    .lg-hint { color: var(--mut2); opacity: 1; }
 
     .verdict {
       margin-top: 16px;
@@ -1168,9 +1199,9 @@
       background: #0a0e14;
     }
 
-    /* Contextual IPv6-MaaS & PQ-Edge Rescue CTA */
+    /* Contextual IPv6-MaaS & PQ-Edge Consultative CTA (Rendered Below Evidence) */
     .rescue-cta {
-      margin-bottom: 16px;
+      margin-top: 18px;
       padding: 15px 16px;
       border-radius: 8px;
       border: 1px solid #e8953a55;
@@ -1200,6 +1231,13 @@
     }
     .rescue-title { margin: 0; font-size: 14.5px; font-weight: 700; line-height: 1.35; color: var(--fg); }
     .rescue-desc { margin: 4px 0 0; font-size: 13px; color: var(--mut); line-height: 1.6; }
+    .rescue-scope {
+      margin: 8px 0 0;
+      padding-top: 8px;
+      border-top: 1px solid var(--bd2);
+      font: 12px/1.55 var(--sans);
+      color: var(--mut2);
+    }
     .rescue-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .btn-am {
       display: inline-flex;
@@ -1242,6 +1280,7 @@
         border-right: 1px solid var(--bd);
       }
       .mobile-dock a:last-child { border-right: 0; color: var(--am); }
+      .mobile-dock[data-mode="nav"] a:last-child { color: var(--cy); }
     }
 
     @media print {
@@ -1257,7 +1296,7 @@
     }
   </style>
 </head>
-<body>
+<body class="has-mobile-dock">
   <!-- 1. STICKY HEADER (Brand redirects directly to #audit Enterprise Engine) -->
   <div class="site-header-wrap">
     <header class="site-header">
@@ -1274,8 +1313,8 @@
         <span class="brand-name">{{BRAND_HOST_HTML}}</span>
       </a>
       <nav class="site-nav" aria-label="Điều hướng chính">
+        <a href="#audit" data-i18n="nav_audit">Kiểm toán .vn</a>
         <a href="#race" data-i18n="nav_race">Đua giao thức</a>
-        <a href="#audit" data-i18n="nav_audit">Kiểm tra .vn</a>
         <a href="#quality" data-i18n="nav_quality">Chất lượng</a>
         <a href="#connection" data-i18n="nav_connection">Kết nối</a>
         <a href="#api">API</a>
@@ -1291,234 +1330,234 @@
   </div>
 
   <main>
-    <!-- 2. HERO & HAPPY EYEBALLS v3 (HEv3) RACE -->
-    <section class="hero">
+    <!-- 2. CISO-FIRST HERO & 6-GATE ENTERPRISE DOMAIN AUDITOR (No Auto-Scan on Boot) -->
+    <section id="audit" class="hero" aria-label="Kiểm toán hạ tầng tên miền .vn">
       <div class="grid-bg" aria-hidden="true"></div>
       <div class="hero-inner">
         <div class="hero-head">
           <div class="pill">
             <span class="dot" aria-hidden="true"></span>
-            <span data-i18n="hero_pill">Lộ trình IPv6-Only &amp; Hậu lượng tử Việt Nam 2026–2030 · IPv4 · IPv6 · QUIC · ML-KEM</span>
+            <span data-i18n="hero_pill">Lộ trình IPv6-Only &amp; Hậu lượng tử Việt Nam 2026–2030 · QĐ 3369 · QĐ 125 &amp; 1226</span>
           </div>
-          <h1 data-i18n-html="hero_h1">Theo dõi trình duyệt <span class="cy">đua</span><br>IPv4 vs IPv6</h1>
+          <h1 data-i18n-html="hero_h1">Kiểm toán <span class="cy">6 Cổng</span> IPv6-Only &amp;<br>Hậu lượng tử TCVN</h1>
           <p class="lede" data-i18n-html="hero_lede">
-            Công cụ kỹ thuật trực quan hóa thuật toán <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305 Happy Eyeballs</a> &amp; HTTP/3 QUIC trực tiếp tại <b>HostingViet (Hà Nội)</b> — kết hợp kiểm tra hạ tầng <code>.vn</code>, xác thực 4 nhánh <b>Hậu lượng tử TCVN (ML-KEM)</b> và xuất hồ sơ PDF bằng Typst.
+            Đánh giá tức thì mức độ sẵn sàng của tên miền <code>.vn</code> và hạ tầng doanh nghiệp từ <b>HostingViet (Hà Nội)</b> — phát hiện <b>Bẫy QUIC</b>, đứt gãy <b>Glue TLD</b>, xác thực 4 nhánh mật mã kháng lượng tử <b>ML-KEM</b> (<a href="https://www.rfc-editor.org/rfc/rfc10024" target="_blank" rel="noopener">RFC 10024</a>) và kết xuất hồ sơ <b>PDF Điều hành (Typst)</b>.
           </p>
+          <div class="hero-mandates" aria-label="Phạm vi chuẩn đối chiếu">
+            <span class="mandate-chip" data-i18n-html="hero_chip_1"><b>QĐ 3369/QĐ-BKHCN</b> IPv6-Only 2026–2030</span>
+            <span class="mandate-chip" data-i18n-html="hero_chip_2"><b>QĐ 125 · 1226/QĐ-TTg</b> TCVN ML-KEM &amp; X.509</span>
+            <span class="mandate-chip" data-i18n-html="hero_chip_3"><b>Typst PDF</b> Hồ sơ Báo cáo Ban Giám đốc</span>
+          </div>
         </div>
 
-        <section id="race" class="race" aria-label="Happy Eyeballs v3 race">
-          <div class="race-head">
-            <div>
-              <div class="race-kicker">
-                <span class="k1">RFC 8305 / HEv3</span>
-                <span class="k2">● LIVE</span>
-              </div>
-              <h2 data-i18n="race_title">Đua giao thức Happy Eyeballs</h2>
+        <div class="audit-card">
+          <form id="audit-form" class="audit-form" autocomplete="off">
+            <div class="audit-input-wrap">
+              <label for="audit-domain-input" style="position:absolute;width:1px;height:1px;overflow:hidden;">Domain</label>
+              <input
+                id="audit-domain-input"
+                class="audit-input"
+                type="text"
+                value=""
+                data-i18n-placeholder="audit_placeholder"
+                placeholder="Nhập tên miền cần kiểm toán (vd: dichvucong.gov.vn, chinhphu.vn)"
+                spellcheck="false"
+              >
             </div>
-            <div class="race-controls">
-              <label for="scenario-select" style="position:absolute;width:1px;height:1px;overflow:hidden;">Scenario</label>
-              <select id="scenario-select" class="select-dark" aria-label="Chọn chế độ đo thực tế hoặc kịch bản mô phỏng">
-                <option value="live_probe" data-i18n="sc_live">Đo trực tiếp (/api/ping · /api/wan-ping)</option>
-                <option value="viettel_dual" data-i18n="sc_viettel">Mô phỏng: Cáp quang Song ngăn (Dual-Stack HTTP/3)</option>
-                <option value="quic_trap" data-i18n="sc_quic_trap">Mô phỏng: Bẫy QUIC (QUIC Trap +250ms)</option>
-                <option value="ipv4_legacy" data-i18n="sc_ipv4_only">Mô phỏng: Hạ tầng cũ (Thuần IPv4)</option>
-              </select>
-              <button id="run-again" class="btn-cy" type="button">
-                <span aria-hidden="true">↺</span> <span data-i18n="btn_run_again">Chạy lại</span>
+            <button id="audit-submit-btn" class="btn-cy" type="submit">
+              <span aria-hidden="true">⚡</span> <span data-i18n="btn_audit">Kiểm toán 6 Cổng</span>
+            </button>
+          </form>
+
+          <div class="audit-meta-row">
+            <div class="preset-pills" role="group" aria-label="Tên miền mẫu">
+              <span class="preset-label" data-i18n="presets_label">Mẫu:</span>
+              <button type="button" class="preset-pill" data-domain="dichvucong.gov.vn">dichvucong.gov.vn</button>
+              <button type="button" class="preset-pill" data-domain="chinhphu.vn">chinhphu.vn</button>
+              <button type="button" class="preset-pill" data-domain="cloudflare.com">cloudflare.com</button>
+            </div>
+
+            <div class="audit-options-right">
+              <div class="profile-wrap">
+                <span class="preset-label" data-i18n="profile_label">HEv3:</span>
+                <div class="lang-toggle" role="group" aria-label="Happy Eyeballs Browser Timer Profile">
+                  <button type="button" class="lang-btn active" id="profile-safari" data-profile="safari" aria-pressed="true" title="iPhone / iPad / macOS Default (25ms DNS · 250ms HEv3)">Safari 250ms</button>
+                  <button type="button" class="lang-btn" id="profile-chrome" data-profile="chrome" aria-pressed="false" title="Android / Desktop Chromium &amp; Cốc Cốc (25ms DNS · 300ms HEv3)">Chrome 300ms</button>
+                  <button type="button" class="lang-btn" id="profile-firefox" data-profile="firefox" aria-pressed="false" title="Firefox HEv3 Exponential Stagger (50ms x2 / 150ms TCP Gate — VNIX Canary)">Firefox 50ms</button>
+                </div>
+                <span id="profile-auto-tag" class="mut2" style="font-size:11px;"></span>
+              </div>
+
+              <label class="strict-toggle">
+                <input id="strict-compliance" type="checkbox" checked>
+                <span data-i18n="strict_label">Kiểm tra sâu ủy quyền Glue TLD (.vn / gTLD)</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="audit-loading" class="audit-loading" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="audit-loading-text">Đang kiểm tra DNS AAAA/MX/NS, Glue TLD, QUIC HEv3 &amp; ML-KEM…</span>
+          </div>
+
+          <div id="audit-result" class="audit-result" hidden>
+            <div id="diag-banner" class="diag-banner ok">
+              <div class="diag-left">
+                <div class="audit-domain-title">
+                  <span id="res-domain" class="audit-domain-name">dichvucong.gov.vn</span>
+                  <span id="res-status-badge" class="status-badge ok">● Đạt chuẩn Song ngăn</span>
+                </div>
+                <p id="res-summary" class="diag-desc"></p>
+              </div>
+              <button id="open-pdf-btn" type="button" class="btn-ghost">
+                <span aria-hidden="true">📄</span> <span data-i18n="btn_pdf">Tải hồ sơ PDF (Typst)</span>
               </button>
             </div>
-          </div>
 
-          <div id="conn-badge" class="conn-badge">
-            <span class="mut" data-i18n="conn_badge_prefix">Trình duyệt kết nối qua</span>
-            <span id="conn-fam" class="fam-tag v4">…</span>
-            <span class="mut2" id="conn-badge-note" data-i18n="conn_badge_suffix">(thực tế từ /api/whoami)</span>
-          </div>
-
-          <div class="race-box">
-            <div class="lane lane-ipv4" id="lane-ipv4">
-              <div class="lane-badge">
-                <div class="fam-chip">IP<span>v4</span></div>
-                <span class="lane-ms" id="ms-ipv4">…</span>
+            <!-- Humanized 6-Gate Architecture Telemetry Grid (No Snake-Case DTO Keys) -->
+            <div class="conn-grid">
+              <div class="cell">
+                <span class="cell-k" data-i18n="gate_web_ready_lbl">Cổng 1A · Định tuyến Web IPv6 (AAAA)</span>
+                <div class="cell-v"><span id="a-web-ready">—</span></div>
               </div>
-              <div class="track" tabindex="0" aria-label="IPv4 timing breakdown">
-                <div class="bar" id="bar-ipv4"></div>
-                <div class="unreach" id="unreach-ipv4" hidden>
-                  <span class="x">–</span><span class="mut" data-i18n="no_response">không phản hồi</span>
+              <div class="cell">
+                <span class="cell-k" data-i18n="gate_web_reach_lbl">Cổng 2 &amp; 3 · Kết nối Lớp 7 (TLS 1.3 / H3)</span>
+                <div class="cell-v"><span id="a-web-reach">—</span></div>
+              </div>
+              <div class="cell">
+                <span class="cell-k" data-i18n="gate_mx_lbl">Cổng 1B · Máy chủ Thư điện tử (Mail MX)</span>
+                <div class="cell-v"><span id="a-mx-ready">—</span></div>
+              </div>
+              <div class="cell">
+                <span class="cell-k" data-i18n="gate_ns_lbl">Cổng 1C · Máy chủ Tên miền (Auth NS)</span>
+                <div class="cell-v"><span id="a-ns-ready">—</span></div>
+              </div>
+              <div class="cell">
+                <span class="cell-k" data-i18n="gate_glue_lbl">Cổng 1D · Ủy quyền Glue TLD (.vn / gTLD)</span>
+                <div class="cell-v"><span id="a-glue-ready">—</span></div>
+              </div>
+              <div class="cell accent">
+                <span class="cell-k" data-i18n="gate_penalty_lbl">Cổng 3 · Độ trễ Đua Giao thức (HEv3)</span>
+                <div class="cell-v"><span id="a-penalty">—</span></div>
+              </div>
+              <div class="cell full" id="g-route-cell">
+                <div class="route-cell-head">
+                  <span class="cell-k" data-i18n="gate_route_lbl">Cổng 5 · Định tuyến Địa lý &amp; Chủ quyền (VNIX vs Quốc tế)</span>
+                  <span class="route-cell-sub" data-i18n="gate_route_sub">PoP biên CDN · RTT TCP L4 · BGP ASN</span>
                 </div>
-                <span class="tick" style="left:25%"></span>
-                <span class="tick" style="left:50%"></span>
-                <span class="tick" style="left:75%"></span>
+                <div class="cell-v" id="g-route-locality"><span class="route-pill mut">—</span></div>
               </div>
-              <div class="lane-status" id="status-ipv4">IPv4</div>
             </div>
 
-            <div class="lane lane-ipv6" id="lane-ipv6">
-              <div class="lane-badge">
-                <div class="fam-chip">IP<span>v6</span></div>
-                <span class="lane-ms" id="ms-ipv6">…</span>
+            <!-- Gate 4: 5-Probe Server-Side Micro-Burst Telemetry -->
+            <div id="audit-burst-panel" class="burst-panel" hidden></div>
+
+            <!-- Gate 6 (v0.3.7): TCVN / Decision 125 & 1226 Dual-Stack Post-Quantum Readiness Card -->
+            <div id="audit-pqc-panel" class="pqc-panel" hidden aria-live="polite"></div>
+
+            <!-- Interactive SVG Happy Eyeballs Latency Waterfall Chart -->
+            <div class="waterfall-wrap">
+              <div class="waterfall-head">
+                <span class="waterfall-title" data-i18n="waterfall_title">Biểu đồ độ trễ Happy Eyeballs v3 (Waterfall)</span>
+                <span class="waterfall-cap-txt" id="waterfall-caption">RFC 8305 · 250ms Safari QUIC Timer</span>
               </div>
-              <div class="track" tabindex="0" aria-label="IPv6 timing breakdown">
-                <div class="bar" id="bar-ipv6"></div>
-                <div class="unreach" id="unreach-ipv6" hidden>
-                  <span class="x">–</span><span class="mut" data-i18n="no_v6_route">không có định tuyến IPv6</span>
-                </div>
-                <span class="tick" style="left:25%"></span>
-                <span class="tick" style="left:50%"></span>
-                <span class="tick" style="left:75%"></span>
-              </div>
-              <div class="lane-status" id="status-ipv6">IPv6</div>
+              <div id="waterfall-chart-area"></div>
             </div>
 
-            <div class="legend">
-              <span class="lg"><span class="sw dns"></span>DNS</span>
-              <span class="lg"><span class="sw tcp"></span>TCP</span>
-              <span class="lg"><span class="sw tls"></span>TLS</span>
-              <span class="lg"><span class="sw ttfb"></span>TTFB</span>
-              <span class="lg"><span class="sw dl"></span>Download</span>
-              <span class="lg"><span class="sw trap"></span>QUIC Trap</span>
-              <span class="lg-hint" data-i18n="legend_hint">— phát lại theo thời gian thực; di chuột vào thanh để xem chi tiết ms</span>
-            </div>
+            <!-- Consultative Post-Evidence IPv6-MaaS & PQ-Edge Perimeter CTA (Below Results) -->
+            <aside id="tvn-rescue-cta" class="rescue-cta" hidden aria-live="polite"></aside>
           </div>
-
-          <div id="verdict" class="verdict">Đang đua IPv4 vs IPv6…</div>
-
-          <details class="whatis">
-            <summary data-i18n="whatis_summary">Cơ chế này hoạt động ra sao?</summary>
-            <p data-i18n-html="whatis_body">
-              <b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói 2 phân mảnh của <b>ML-KEM-768</b>, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ipv4.{{PUBLIC_HOST}}</code> và <code class="cy">ipv6.{{PUBLIC_HOST}}</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.
-            </p>
-          </details>
-        </section>
+        </div>
       </div>
     </section>
 
     <div class="divider"></div>
 
-    <!-- 3. .VN ENTERPRISE DOMAIN AUDITOR (No Auto-Scan on Boot) -->
-    <section id="audit" class="sect" aria-label="Kiểm tra tên miền .vn">
-      <div class="sect-head">
-        <span class="kicker" data-i18n="audit_kicker">Công cụ doanh nghiệp</span>
-        <h2 data-i18n="audit_title">Kiểm tra hạ tầng tên miền .vn</h2>
-      </div>
-
-      <div class="audit-card">
-        <form id="audit-form" class="audit-form" autocomplete="off">
-          <div class="audit-input-wrap">
-            <label for="audit-domain-input" style="position:absolute;width:1px;height:1px;overflow:hidden;">Domain</label>
-            <input
-              id="audit-domain-input"
-              class="audit-input"
-              type="text"
-              value=""
-              data-i18n-placeholder="audit_placeholder"
-              placeholder="Nhập tên miền cần kiểm tra (vd: dichvucong.gov.vn, chinhphu.vn)"
-              spellcheck="false"
-            >
-          </div>
-          <button id="audit-submit-btn" class="btn-cy" type="submit">
-            <span aria-hidden="true">⚡</span> <span data-i18n="btn_audit">Kiểm tra</span>
-          </button>
-        </form>
-
-        <div class="audit-meta-row">
-          <div class="preset-pills" role="group" aria-label="Tên miền mẫu">
-            <span class="preset-label" data-i18n="presets_label">Mẫu:</span>
-            <button type="button" class="preset-pill" data-domain="dichvucong.gov.vn">dichvucong.gov.vn</button>
-            <button type="button" class="preset-pill" data-domain="chinhphu.vn">chinhphu.vn</button>
-            <button type="button" class="preset-pill" data-domain="cloudflare.com">cloudflare.com</button>
-          </div>
-
-          <div class="audit-options-right">
-            <div class="profile-wrap">
-              <span class="preset-label" data-i18n="profile_label">HEv3:</span>
-              <div class="lang-toggle" role="group" aria-label="Happy Eyeballs Browser Timer Profile">
-                <button type="button" class="lang-btn active" id="profile-safari" data-profile="safari" aria-pressed="true" title="iPhone / iPad / macOS Default (25ms DNS · 250ms HEv3)">Safari 250ms</button>
-                <button type="button" class="lang-btn" id="profile-chrome" data-profile="chrome" aria-pressed="false" title="Android / Desktop Chromium &amp; Cốc Cốc (25ms DNS · 300ms HEv3)">Chrome 300ms</button>
-                <button type="button" class="lang-btn" id="profile-firefox" data-profile="firefox" aria-pressed="false" title="Firefox HEv3 Exponential Stagger (50ms x2 / 150ms TCP Gate — VNIX Canary)">Firefox 50ms</button>
-              </div>
-              <span id="profile-auto-tag" class="mut2" style="font-size:11px;"></span>
+    <!-- 3. INTERACTIVE BROWSER RACE LAB (RFC 8305 / HEv3) -->
+    <section id="race" class="sect" aria-label="Happy Eyeballs v3 race">
+      <div class="race">
+        <div class="race-head">
+          <div>
+            <div class="race-kicker">
+              <span class="k1" data-i18n="race_kicker">Phòng thí nghiệm RFC 8305 / HEv3</span>
+              <span class="k2">● LIVE</span>
             </div>
-
-            <label class="strict-toggle">
-              <input id="strict-compliance" type="checkbox" checked>
-              <span data-i18n="strict_label">--strict-compliance (Kiểm tra Glue TLD / .vn)</span>
-            </label>
+            <h2 data-i18n="race_title">Đua giao thức Trình duyệt: IPv4 vs IPv6</h2>
           </div>
-        </div>
-
-        <div id="audit-loading" class="audit-loading" hidden>
-          <span class="spinner" aria-hidden="true"></span>
-          <span id="audit-loading-text">Đang kiểm tra DNS AAAA/MX/NS, Glue TLD, QUIC HEv3 &amp; ML-KEM…</span>
-        </div>
-
-        <div id="audit-result" class="audit-result" hidden>
-          <div id="diag-banner" class="diag-banner ok">
-            <div class="diag-left">
-              <div class="audit-domain-title">
-                <span id="res-domain" class="audit-domain-name">dichvucong.gov.vn</span>
-                <span id="res-status-badge" class="status-badge ok">● Đạt chuẩn Song ngăn</span>
-              </div>
-              <p id="res-summary" class="diag-desc"></p>
-            </div>
-            <button id="open-pdf-btn" type="button" class="btn-ghost">
-              <span aria-hidden="true">📄</span> <span data-i18n="btn_pdf">Tải hồ sơ PDF (Typst)</span>
+          <div class="race-controls">
+            <label for="scenario-select" style="position:absolute;width:1px;height:1px;overflow:hidden;">Scenario</label>
+            <select id="scenario-select" class="select-dark" aria-label="Chọn chế độ đo thực tế hoặc kịch bản mô phỏng">
+              <option value="live_probe" data-i18n="sc_live">Đo trực tiếp (/api/ping · /api/wan-ping)</option>
+              <option value="viettel_dual" data-i18n="sc_viettel">Mô phỏng: Cáp quang Song ngăn (Dual-Stack HTTP/3)</option>
+              <option value="quic_trap" data-i18n="sc_quic_trap">Mô phỏng: Bẫy QUIC (QUIC Trap +250ms)</option>
+              <option value="ipv4_legacy" data-i18n="sc_ipv4_only">Mô phỏng: Hạ tầng cũ (Thuần IPv4)</option>
+            </select>
+            <button id="run-again" class="btn-cy" type="button">
+              <span aria-hidden="true">↺</span> <span data-i18n="btn_run_again">Chạy lại</span>
             </button>
           </div>
+        </div>
 
-          <!-- Contextual Post-Audit IPv6-MaaS & PQ-Edge Rescue CTA -->
-          <aside id="tvn-rescue-cta" class="rescue-cta" hidden aria-live="polite"></aside>
+        <div id="conn-badge" class="conn-badge">
+          <span class="mut" data-i18n="conn_badge_prefix">Trình duyệt kết nối qua</span>
+          <span id="conn-fam" class="fam-tag v4">…</span>
+          <span class="mut2" id="conn-badge-note" data-i18n="conn_badge_suffix">(thực tế từ /api/whoami)</span>
+        </div>
 
-          <!-- 7-Cell AuditDossier Telemetry Grid -->
-          <div class="conn-grid">
-            <div class="cell">
-              <span class="cell-k" data-i18n="gate_web_ready_lbl">web_ipv6_ready (AAAA)</span>
-              <div class="cell-v"><span id="a-web-ready">—</span></div>
+        <div class="race-box">
+          <div class="lane lane-ipv4" id="lane-ipv4">
+            <div class="lane-badge">
+              <div class="fam-chip">IP<span>v4</span></div>
+              <span class="lane-ms" id="ms-ipv4">…</span>
             </div>
-            <div class="cell">
-              <span class="cell-k" data-i18n="gate_web_reach_lbl">web_ipv6_reachable (L7 TLS)</span>
-              <div class="cell-v"><span id="a-web-reach">—</span></div>
-            </div>
-            <div class="cell">
-              <span class="cell-k" data-i18n="gate_mx_lbl">mx_ipv6_ready (Mail MX)</span>
-              <div class="cell-v"><span id="a-mx-ready">—</span></div>
-            </div>
-            <div class="cell">
-              <span class="cell-k" data-i18n="gate_ns_lbl">ns_ipv6_ready (Auth NS)</span>
-              <div class="cell-v"><span id="a-ns-ready">—</span></div>
-            </div>
-            <div class="cell">
-              <span class="cell-k" data-i18n="gate_glue_lbl">strict_glue_ready (Glue .vn / TLD)</span>
-              <div class="cell-v"><span id="a-glue-ready">—</span></div>
-            </div>
-            <div class="cell accent">
-              <span class="cell-k" data-i18n="gate_penalty_lbl">fallback_penalty_ms (HEv3)</span>
-              <div class="cell-v"><span id="a-penalty">—</span></div>
-            </div>
-            <div class="cell full" id="g-route-cell">
-              <div class="route-cell-head">
-                <span class="cell-k" data-i18n="gate_route_lbl">Định tuyến Địa lý (VNIX vs HKG/SIN)</span>
-                <span class="route-cell-sub" data-i18n="gate_route_sub">PoP biên CDN · RTT TCP L4 · BGP ASN</span>
+            <div class="track" tabindex="0" aria-label="IPv4 timing breakdown">
+              <div class="bar" id="bar-ipv4"></div>
+              <div class="unreach" id="unreach-ipv4" hidden>
+                <span class="x">–</span><span class="mut" data-i18n="no_response">không phản hồi</span>
               </div>
-              <div class="cell-v" id="g-route-locality"><span class="route-pill mut">—</span></div>
+              <span class="tick" style="left:25%"></span>
+              <span class="tick" style="left:50%"></span>
+              <span class="tick" style="left:75%"></span>
             </div>
+            <div class="lane-status" id="status-ipv4">IPv4</div>
           </div>
 
-          <!-- Gate 4: 5-Probe Server-Side Micro-Burst Telemetry -->
-          <div id="audit-burst-panel" class="burst-panel" hidden></div>
-
-          <!-- Gate 6 (v0.3.6): TCVN / Decision 125 & 1226 Dual-Stack Post-Quantum Readiness Card -->
-          <div id="audit-pqc-panel" class="pqc-panel" hidden aria-live="polite"></div>
-
-          <!-- Interactive SVG Happy Eyeballs Latency Waterfall Chart -->
-          <div class="waterfall-wrap">
-            <div class="waterfall-head">
-              <span class="waterfall-title" data-i18n="waterfall_title">Biểu đồ độ trễ Happy Eyeballs v3 (Waterfall)</span>
-              <span class="waterfall-cap-txt" id="waterfall-caption">RFC 8305 · 250ms Safari QUIC Timer</span>
+          <div class="lane lane-ipv6" id="lane-ipv6">
+            <div class="lane-badge">
+              <div class="fam-chip">IP<span>v6</span></div>
+              <span class="lane-ms" id="ms-ipv6">…</span>
             </div>
-            <div id="waterfall-chart-area"></div>
+            <div class="track" tabindex="0" aria-label="IPv6 timing breakdown">
+              <div class="bar" id="bar-ipv6"></div>
+              <div class="unreach" id="unreach-ipv6" hidden>
+                <span class="x">–</span><span class="mut" data-i18n="no_v6_route">không có định tuyến IPv6</span>
+              </div>
+              <span class="tick" style="left:25%"></span>
+              <span class="tick" style="left:50%"></span>
+              <span class="tick" style="left:75%"></span>
+            </div>
+            <div class="lane-status" id="status-ipv6">IPv6</div>
+          </div>
+
+          <div class="legend">
+            <span class="lg"><span class="sw dns"></span>DNS</span>
+            <span class="lg"><span class="sw tcp"></span>TCP</span>
+            <span class="lg"><span class="sw tls"></span>TLS</span>
+            <span class="lg"><span class="sw ttfb"></span>TTFB</span>
+            <span class="lg"><span class="sw dl"></span>Download</span>
+            <span class="lg"><span class="sw trap"></span>QUIC Trap</span>
+            <span class="lg-hint" data-i18n="legend_hint">— phát lại theo thời gian thực; di chuột vào thanh để xem chi tiết ms</span>
           </div>
         </div>
+
+        <div id="verdict" class="verdict">Đang đua IPv4 vs IPv6…</div>
+
+        <details class="whatis">
+          <summary data-i18n="whatis_summary">Cơ chế này hoạt động ra sao?</summary>
+          <p data-i18n-html="whatis_body">
+            <b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói 2 phân mảnh của <b>ML-KEM-768</b>, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ipv4.{{PUBLIC_HOST}}</code> và <code class="cy">ipv6.{{PUBLIC_HOST}}</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.
+          </p>
+        </details>
       </div>
     </section>
 
@@ -1701,6 +1740,10 @@
             <pre class="api-curl" id="api-audit-pre"><span class="prompt">$ </span>curl -s -X POST {{PUBLIC_ORIGIN}}/api/audit \
   -H 'Content-Type: application/json' \
   -d '{"domain":"dichvucong.gov.vn","profile":"safari","strict_compliance":true}' | jq .</pre>
+            <div class="api-schema" data-i18n-html="api_audit_schema">
+              <b>Trường JSON phản hồi (<code>AuditDossier</code> · tương ứng CLI <code>--strict-compliance</code>):</b>
+              <code>web_ipv6_ready</code> (Cổng 1A) · <code>mx_ipv6_ready</code> (Cổng 1B) · <code>ns_ipv6_ready</code> (Cổng 1C) · <code>strict_glue_ready</code> (Cổng 1D) · <code>web_ipv6_reachable</code> (Cổng 2–3) · <code>fallback_penalty_ms</code> &amp; <code>hev3_verdict</code> (Cổng 3 HEv3) · <code>rolling_metrics</code> (Cổng 4) · <code>route_locality</code> (Cổng 5) · <code>pqc_matrix</code> (Cổng 6 ML-KEM &amp; X.509).
+            </div>
           </div>
         </details>
 
@@ -1782,7 +1825,12 @@
     </p>
   </footer>
 
-  <nav id="tvn-mobile-dock" class="mobile-dock" hidden aria-label="NOC Quick Contact"></nav>
+  <nav id="tvn-mobile-dock" class="mobile-dock" data-mode="nav" aria-label="Điều hướng nhanh">
+    <a href="#audit" data-i18n="nav_audit">Kiểm toán .vn</a>
+    <a href="#race" data-i18n="nav_race">Đua giao thức</a>
+    <a href="#quality" data-i18n="nav_quality">Chất lượng</a>
+    <a href="#api">API</a>
+  </nav>
 
   <!-- TYPST EXECUTIVE PDF DOSSIER MODAL -->
   <div id="pdf-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title" hidden>
@@ -1942,13 +1990,17 @@
         vi: {
           page_title: SITE_BRAND + ' — Kiểm tra IPv6-Only (QĐ 3369/QĐ-BKHCN), HEv3 HTTP/3 & Hậu lượng tử TCVN (QĐ 125 · 1226/QĐ-TTg)',
           nav_race: 'Đua giao thức',
-          nav_audit: 'Kiểm tra .vn',
+          nav_audit: 'Kiểm toán .vn',
           nav_quality: 'Chất lượng',
           nav_connection: 'Kết nối',
-          hero_pill: 'Lộ trình IPv6-Only & Hậu lượng tử Việt Nam 2026–2030 · IPv4 · IPv6 · QUIC · ML-KEM',
-          hero_h1: 'Theo dõi trình duyệt <span class="cy">đua</span><br>IPv4 vs IPv6',
-          hero_lede: 'Công cụ kỹ thuật trực quan hóa thuật toán <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305 Happy Eyeballs</a> &amp; HTTP/3 QUIC trực tiếp tại <b>HostingViet (Hà Nội)</b> — kết hợp kiểm tra hạ tầng <code>.vn</code>, xác thực 4 nhánh <b>Hậu lượng tử TCVN (ML-KEM)</b> và xuất hồ sơ PDF bằng Typst.',
-          race_title: 'Đua giao thức Happy Eyeballs',
+          hero_pill: 'Lộ trình IPv6-Only & Hậu lượng tử Việt Nam 2026–2030 · QĐ 3369 · QĐ 125 & 1226',
+          hero_h1: 'Kiểm toán <span class="cy">6 Cổng</span> IPv6-Only &amp;<br>Hậu lượng tử TCVN',
+          hero_lede: 'Đánh giá tức thì mức độ sẵn sàng của tên miền <code>.vn</code> và hạ tầng doanh nghiệp từ <b>HostingViet (Hà Nội)</b> — phát hiện <b>Bẫy QUIC</b>, đứt gãy <b>Glue TLD</b>, xác thực 4 nhánh mật mã kháng lượng tử <b>ML-KEM</b> (<a href="https://www.rfc-editor.org/rfc/rfc10024" target="_blank" rel="noopener">RFC 10024</a>) và kết xuất hồ sơ <b>PDF Điều hành (Typst)</b>.',
+          hero_chip_1: '<b>QĐ 3369/QĐ-BKHCN</b> IPv6-Only 2026–2030',
+          hero_chip_2: '<b>QĐ 125 · 1226/QĐ-TTg</b> TCVN ML-KEM &amp; X.509',
+          hero_chip_3: '<b>Typst PDF</b> Hồ sơ Báo cáo Ban Giám đốc',
+          race_kicker: 'Phòng thí nghiệm RFC 8305 / HEv3',
+          race_title: 'Đua giao thức Trình duyệt: IPv4 vs IPv6',
           sc_live: 'Đo trực tiếp (/api/ping · /api/wan-ping)',
           sc_viettel: 'Mô phỏng: Cáp quang Song ngăn (Dual-Stack HTTP/3)',
           sc_quic_trap: 'Mô phỏng: Bẫy QUIC (QUIC Trap +250ms)',
@@ -1958,13 +2010,13 @@
           conn_badge_suffix: '(thực tế từ /api/whoami)',
           conn_badge_wan_suffix: '(thực tế qua WAN /api/whoami?wan=1)',
           conn_badge_sim: '(kịch bản mô phỏng)',
-          gate_web_ready_lbl: 'web_ipv6_ready (AAAA)',
-          gate_web_reach_lbl: 'web_ipv6_reachable (L7 TLS)',
-          gate_mx_lbl: 'mx_ipv6_ready (Mail MX)',
-          gate_ns_lbl: 'ns_ipv6_ready (Auth NS)',
-          gate_glue_lbl: 'strict_glue_ready (Glue .vn / TLD)',
-          gate_penalty_lbl: 'fallback_penalty_ms (HEv3)',
-          gate_route_lbl: 'Định tuyến Địa lý (VNIX vs HKG/SIN)',
+          gate_web_ready_lbl: 'Cổng 1A · Định tuyến Web IPv6 (AAAA)',
+          gate_web_reach_lbl: 'Cổng 2 & 3 · Kết nối Lớp 7 (TLS 1.3 / H3)',
+          gate_mx_lbl: 'Cổng 1B · Máy chủ Thư điện tử (Mail MX)',
+          gate_ns_lbl: 'Cổng 1C · Máy chủ Tên miền (Auth NS)',
+          gate_glue_lbl: 'Cổng 1D · Ủy quyền Glue TLD (.vn / gTLD)',
+          gate_penalty_lbl: 'Cổng 3 · Độ trễ Đua Giao thức (HEv3)',
+          gate_route_lbl: 'Cổng 5 · Định tuyến Địa lý & Chủ quyền (VNIX vs Quốc tế)',
           gate_route_sub: 'PoP biên CDN · RTT TCP L4 · BGP ASN',
           no_response: 'không phản hồi',
           no_v6_route: 'không có định tuyến IPv6',
@@ -1973,13 +2025,13 @@
           whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> là thuật toán trình duyệt dùng khi máy chủ hỗ trợ cả IPv4 và IPv6. Trình duyệt ưu tiên <b>IPv6 trước 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox)</b> để khuyến khích mạng thế hệ mới, đồng thời chuyển dự phòng về IPv4 nếu IPv6 chậm hoặc lỗi. Tuy nhiên, nếu tường lửa doanh nghiệp chặn ngầm <b>UDP/443 (QUIC)</b> hoặc làm rơi gói 2 phân mảnh của <b>ML-KEM-768</b>, người dùng sẽ bị treo hết bộ đếm — hiện tượng <b>Bẫy QUIC (QUIC Trap)</b>. Các thanh trên đo trực tiếp DNS · TCP · TLS · TTFB · Download qua <code>/api/ping</code> (<code class="am">ipv4.{{PUBLIC_HOST}}</code> và <code class="cy">ipv6.{{PUBLIC_HOST}}</code>) hoặc <code>/api/wan-ping</code> trên máy trạm cục bộ.',
           racing_now: 'Đang đo trực tiếp IPv4 vs IPv6…',
           audit_kicker: 'Công cụ doanh nghiệp',
-          audit_title: 'Kiểm tra hạ tầng tên miền .vn',
-          audit_placeholder: 'Nhập tên miền cần kiểm tra (vd: dichvucong.gov.vn, chinhphu.vn)',
-          btn_audit: 'Kiểm tra',
+          audit_title: 'Kiểm toán hạ tầng tên miền .vn',
+          audit_placeholder: 'Nhập tên miền cần kiểm toán (vd: dichvucong.gov.vn, chinhphu.vn)',
+          btn_audit: 'Kiểm toán 6 Cổng',
           presets_label: 'Mẫu:',
           profile_label: 'HEv3:',
           profile_auto: '(tự động)',
-          strict_label: '--strict-compliance (Kiểm tra Glue TLD / .vn)',
+          strict_label: 'Kiểm tra sâu ủy quyền Glue TLD (.vn / gTLD)',
           btn_pdf: 'Tải hồ sơ PDF (Typst)',
           waterfall_title: 'Biểu đồ độ trễ Happy Eyeballs v3 (Waterfall)',
           q_kicker: 'Đo trực tiếp',
@@ -2002,7 +2054,8 @@
           api_lede: 'Các endpoint JSON và Typst PDF được phục vụ trực tiếp từ binary tĩnh Axum. Hỗ trợ đầy đủ CORS và <code>Timing-Allow-Origin: *</code>.',
           api_whoami_desc: 'Trả về họ IP, địa chỉ IP chuẩn hóa, BGP ASN/Prefix, PTR & giao thức',
           api_ping_desc: 'Endpoint đo độ trễ RTT & Jitter dưới 1 ms (kèm /api/wan-ping cho máy trạm)',
-          api_audit_desc: 'Chạy engine kiểm tra HEv3, Glue TLD & 4 nhánh Hậu lượng tử TCVN (ML-KEM)',
+          api_audit_desc: 'Chạy engine kiểm toán 6 cổng HEv3, Glue TLD & 4 nhánh Hậu lượng tử TCVN (ML-KEM)',
+          api_audit_schema: '<b>Trường JSON phản hồi (<code>AuditDossier</code> · tương ứng CLI <code>--strict-compliance</code>):</b> <code>web_ipv6_ready</code> (Cổng 1A) · <code>mx_ipv6_ready</code> (Cổng 1B) · <code>ns_ipv6_ready</code> (Cổng 1C) · <code>strict_glue_ready</code> (Cổng 1D) · <code>web_ipv6_reachable</code> (Cổng 2–3) · <code>fallback_penalty_ms</code> &amp; <code>hev3_verdict</code> (Cổng 3 HEv3) · <code>rolling_metrics</code> (Cổng 4) · <code>route_locality</code> (Cổng 5) · <code>pqc_matrix</code> (Cổng 6 ML-KEM &amp; X.509).',
           api_pdf_desc: 'Xuất trực tiếp hồ sơ PDF điều hành từ RAM (Typst)',
           api_example: 'Ví dụ · curl (-4 / -6)',
           api_example_ping: 'Ví dụ · curl',
@@ -2042,14 +2095,14 @@
           pdf_rows: [
             'Tên miền mục tiêu',
             'Hồ sơ bộ đếm trình duyệt (HEv3)',
-            'web_ipv6_ready (Bản ghi AAAA)',
-            'web_ipv6_reachable (L7 TLS/QUIC)',
-            'mx_ipv6_ready (Mail Exchange MX)',
-            'ns_ipv6_ready (Nameserver NS)',
-            'strict_glue_ready (Glue .vn / TLD)',
-            'Độ trễ thăm dò / Phạt HEv3',
-            'Định tuyến Địa lý (VNIX vs HKG/SIN)',
-            'Mật mã Hậu lượng tử TCVN (ML-KEM)'
+            'Cổng 1A · Định tuyến Web IPv6 (AAAA)',
+            'Cổng 2 & 3 · Kết nối Lớp 7 (TLS 1.3 / QUIC)',
+            'Cổng 1B · Máy chủ Thư điện tử (Mail MX)',
+            'Cổng 1C · Máy chủ Tên miền (Auth NS)',
+            'Cổng 1D · Ủy quyền Glue TLD (.vn / gTLD)',
+            'Cổng 3 · Độ trễ thăm dò / Phạt HEv3',
+            'Cổng 5 · Định tuyến Địa lý (VNIX vs Quốc tế)',
+            'Cổng 6 · Mật mã Hậu lượng tử TCVN (ML-KEM)'
           ],
           ft_std_title: 'Chuẩn kỹ thuật & Pháp lý',
           ft_std_1: 'Quyết định <b>3369/QĐ-BKHCN</b> (Chương trình chuyển đổi IPv6-Only cho Việt Nam 2026–2030)',
@@ -2063,14 +2116,18 @@
         },
         en: {
           page_title: SITE_BRAND + ' — IPv6-Only (Decision 3369/QĐ-BKHCN), HEv3 HTTP/3 & TCVN Post-Quantum Readiness',
-          nav_race: 'Race',
-          nav_audit: '.vn Audit',
+          nav_race: 'HEv3 Race',
+          nav_audit: 'Domain Audit',
           nav_quality: 'Quality',
           nav_connection: 'Connection',
-          hero_pill: 'Vietnam 2026–2030 IPv6-Only & PQC Roadmap · IPv4 · IPv6 · QUIC · ML-KEM',
-          hero_h1: 'Watch your browser <span class="cy">race</span><br>IPv4 vs IPv6',
-          hero_lede: 'A developer tool that visualizes <a href="https://www.rfc-editor.org/rfc/rfc8305" target="_blank" rel="noopener">RFC 8305 Happy Eyeballs</a> &amp; HTTP/3 QUIC live from <b>HostingViet (Hanoi)</b> — paired with on-demand <code>.vn</code> infrastructure auditing, 4-leg <b>TCVN Post-Quantum (ML-KEM)</b> verification, and Typst PDF dossiers.',
-          race_title: 'The Happy Eyeballs Race',
+          hero_pill: 'Vietnam 2026–2030 IPv6-Only & Post-Quantum Mandate · Decisions 3369, 125 & 1226',
+          hero_h1: '6-Gate <span class="cy">IPv6-Only</span> &amp; TCVN<br>Post-Quantum Audit',
+          hero_lede: 'Assess enterprise and <code>.vn</code> infrastructure live from <b>HostingViet (Hanoi)</b> — exposing <b>QUIC Traps</b>, parent-TLD <b>IPv6 Glue</b> gaps, 4-leg <b>TCVN ML-KEM</b> (<a href="https://www.rfc-editor.org/rfc/rfc10024" target="_blank" rel="noopener">RFC 10024</a>) readiness, and streaming board-ready <b>Typst PDF</b> dossiers.',
+          hero_chip_1: '<b>Decision 3369</b> IPv6-Only 2026–2030',
+          hero_chip_2: '<b>Decisions 125 · 1226</b> TCVN ML-KEM &amp; X.509',
+          hero_chip_3: '<b>Typst PDF</b> Executive Compliance Dossier',
+          race_kicker: 'RFC 8305 / HEv3 Live Lab',
+          race_title: 'Browser Protocol Race: IPv4 vs IPv6',
           sc_live: 'Live Network Probe (/api/ping · /api/wan-ping)',
           sc_viettel: 'Simulate: Dual-Stack Fiber (HTTP/3 QUIC)',
           sc_quic_trap: 'Simulate: QUIC Trap (+250ms Penalty)',
@@ -2080,13 +2137,13 @@
           conn_badge_suffix: '(live from /api/whoami)',
           conn_badge_wan_suffix: '(live WAN via /api/whoami?wan=1)',
           conn_badge_sim: '(simulated scenario)',
-          gate_web_ready_lbl: 'web_ipv6_ready (AAAA)',
-          gate_web_reach_lbl: 'web_ipv6_reachable (L7 TLS)',
-          gate_mx_lbl: 'mx_ipv6_ready (Mail MX)',
-          gate_ns_lbl: 'ns_ipv6_ready (Auth NS)',
-          gate_glue_lbl: 'strict_glue_ready (.vn / TLD Glue)',
-          gate_penalty_lbl: 'fallback_penalty_ms (HEv3)',
-          gate_route_lbl: 'Route Locality (VNIX vs HKG/SIN)',
+          gate_web_ready_lbl: 'Gate 1A · Web IPv6 Routing (AAAA)',
+          gate_web_reach_lbl: 'Gate 2 & 3 · Layer-7 Reachability (TLS 1.3 / H3)',
+          gate_mx_lbl: 'Gate 1B · Corporate Mail Exchange (MX)',
+          gate_ns_lbl: 'Gate 1C · Authoritative Nameservers (NS)',
+          gate_glue_lbl: 'Gate 1D · Parent TLD IPv6 Glue (.vn / gTLD)',
+          gate_penalty_lbl: 'Gate 3 · Happy Eyeballs v3 Race Penalty',
+          gate_route_lbl: 'Gate 5 · Route Locality & Residency (VNIX vs Overseas)',
           gate_route_sub: 'CDN Edge PoP · L4 TCP RTT · BGP ASN',
           no_response: 'no response',
           no_v6_route: 'no IPv6 route',
@@ -2095,13 +2152,13 @@
           whatis_body: '<b>RFC 8305 &amp; Happy Eyeballs v3 (HEv3)</b> is the algorithm browsers use when a host has both IPv4 and IPv6 addresses. It gives <b>IPv6 a 250 ms (Safari/iOS) / 300 ms (Chrome) / 50 ms ×2 (Firefox) head-start</b> so modern networks win by default, falling back to IPv4 if IPv6 fails. However, if an enterprise firewall silently drops <b>UDP/443 (QUIC)</b> or 2-packet <b>ML-KEM-768</b> handshakes, users stall for the full timer — known as the <b>QUIC Trap</b>. The bars above measure DNS · TCP · TLS · TTFB · Download live via <code>/api/ping</code> (<code class="am">ipv4.{{PUBLIC_HOST}}</code> and <code class="cy">ipv6.{{PUBLIC_HOST}}</code>) or <code>/api/wan-ping</code> on local workstations.',
           racing_now: 'Probing live IPv4 vs IPv6…',
           audit_kicker: 'Enterprise engine',
-          audit_title: 'Audit a .vn Domain',
+          audit_title: '6-Gate Enterprise Domain Audit',
           audit_placeholder: 'Enter a domain to audit (e.g. dichvucong.gov.vn, chinhphu.vn)',
-          btn_audit: 'Audit',
+          btn_audit: 'Run 6-Gate Audit',
           presets_label: 'Presets:',
           profile_label: 'HEv3:',
           profile_auto: '(auto)',
-          strict_label: '--strict-compliance (.vn / TLD Glue Record Trace)',
+          strict_label: 'Deep Parent-TLD IPv6 Glue Check (.vn / gTLD)',
           btn_pdf: 'Download PDF Dossier',
           waterfall_title: 'Happy Eyeballs v3 Latency Waterfall',
           q_kicker: 'Live probe',
@@ -2124,7 +2181,8 @@
           api_lede: 'Scriptable JSON and Typst PDF endpoints served directly from the static Axum binary. CORS and <code>Timing-Allow-Origin: *</code> enabled.',
           api_whoami_desc: 'Returns observed IP family, canonical IP, BGP ASN/Prefix, PTR & transport protocol',
           api_ping_desc: 'Sub-millisecond RTT & Jitter probe endpoint (plus /api/wan-ping for local hosts)',
-          api_audit_desc: 'Run the HEv3, TLD Glue & 4-leg TCVN Post-Quantum (ML-KEM) audit engine',
+          api_audit_desc: 'Run the 6-Gate HEv3, TLD Glue & 4-leg TCVN Post-Quantum (ML-KEM) audit engine',
+          api_audit_schema: '<b>Key JSON response fields (<code>AuditDossier</code> · maps to CLI <code>--strict-compliance</code>):</b> <code>web_ipv6_ready</code> (Gate 1A) · <code>mx_ipv6_ready</code> (Gate 1B) · <code>ns_ipv6_ready</code> (Gate 1C) · <code>strict_glue_ready</code> (Gate 1D) · <code>web_ipv6_reachable</code> (Gates 2–3) · <code>fallback_penalty_ms</code> &amp; <code>hev3_verdict</code> (Gate 3 HEv3) · <code>rolling_metrics</code> (Gate 4) · <code>route_locality</code> (Gate 5) · <code>pqc_matrix</code> (Gate 6 ML-KEM &amp; X.509).',
           api_pdf_desc: 'Stream executive Typst PDF dossier directly from RAM',
           api_example: 'Example · curl (-4 / -6)',
           api_example_ping: 'Example · curl',
@@ -2164,14 +2222,14 @@
           pdf_rows: [
             'Target Domain',
             'Browser Timer Profile (HEv3)',
-            'web_ipv6_ready (AAAA Record)',
-            'web_ipv6_reachable (L7 TLS/QUIC)',
-            'mx_ipv6_ready (Mail Exchange MX)',
-            'ns_ipv6_ready (Authoritative NS)',
-            'strict_glue_ready (.vn / TLD Glue)',
-            'Probe Latency / HEv3 Penalty',
-            'Route Locality (VNIX vs HKG/SIN)',
-            'TCVN Post-Quantum (ML-KEM)'
+            'Gate 1A · Web IPv6 Routing (AAAA)',
+            'Gate 2 & 3 · Layer-7 Reachability (TLS 1.3 / QUIC)',
+            'Gate 1B · Corporate Mail Exchange (MX)',
+            'Gate 1C · Authoritative Nameservers (NS)',
+            'Gate 1D · Parent TLD IPv6 Glue (.vn / gTLD)',
+            'Gate 3 · Probe Latency / HEv3 Penalty',
+            'Gate 5 · Route Locality (VNIX vs Overseas)',
+            'Gate 6 · TCVN Post-Quantum (ML-KEM)'
           ],
           ft_std_title: 'Standards & Regulatory Mandate',
           ft_std_1: 'Decision <b>3369/QĐ-BKHCN</b> (2026–2030 IPv6-Only Transition Program for Vietnam)',
@@ -2200,7 +2258,7 @@
           spread: 'Độ dốc nghẽn (Δ↑)',
           probes: 'mẫu đạt',
           jitterCap: 'Ngưỡng an toàn < 30 ms',
-          bloatCap: 'Ngưỡng Bufferbloat < 75 ms'
+          bloatCap: 'Tăng sau đáy (RTT − min trước) < 75 ms'
         },
         en: {
           title: 'Gate 4 · Server-Side L7 IPv6 Micro-Burst (5 QUIC / TLS + ML-KEM Probes)',
@@ -2216,7 +2274,7 @@
           spread: 'Upward Spread (Δ↑)',
           probes: 'probes ok',
           jitterCap: 'Healthy ceiling < 30 ms',
-          bloatCap: 'Bufferbloat ceiling < 75 ms'
+          bloatCap: 'Post-min climb (RTT − prior min) < 75 ms'
         }
       };
 
@@ -3374,6 +3432,9 @@
           if (certBytes > 4800) {
             certCls = 'warn';
             certLbl += ' · ' + certBytes + ' B (' + (isVi ? 'vượt QUIC 3x, cần nén RFC 8879' : 'enable RFC 8879 for QUIC 3x') + ')';
+          } else if (x509 && Number(x509.bundled_root_bytes || 0) > 0) {
+            certCls = 'warn';
+            certLbl += ' (' + certBytes + ' B · ' + (isVi ? ('⚠ Thừa Root CA ' + x509.bundled_root_bytes + ' B') : ('⚠ Redundant Root ' + x509.bundled_root_bytes + ' B')) + ')';
           } else if (certBytes > 0) {
             certLbl += ' (' + certBytes + ' B)';
           }
@@ -3412,6 +3473,10 @@
         var profName = profileDisplayName(profile);
         var mxNotApplicable = Boolean(dossier.pqc_matrix && dossier.pqc_matrix.mx_status === 'not_applicable');
         var probeMs = typeof dossier.probe_rtt_ms === 'number' ? dossier.probe_rtt_ms : null;
+        var isSubMsRtt = Boolean(
+          (probeMs === 0 && dossier.web_ipv6_reachable) ||
+          (dossier.rolling_metrics && (dossier.rolling_metrics.sub_ms_observed || dossier.rolling_metrics.self_vantage_loopback))
+        );
         var penaltyMs = typeof dossier.fallback_penalty_ms === 'number' ? dossier.fallback_penalty_ms : 0;
         var verdict = String(dossier.hev3_verdict || '');
         var vuln = nfc(String(dossier.vulnerability_status || ''));
@@ -3474,7 +3539,7 @@
           var hasH3Hint = vuln.indexOf('HTTPS alpn=h3') !== -1;
           var h3Vi = hasH3Hint ? ' + HTTPS alpn=h3' : '';
           var gapsVi = [];
-          if (!dossier.mx_ipv6_ready) gapsVi.push('MX thiếu AAAA');
+          if (!dossier.mx_ipv6_ready && !mxNotApplicable) gapsVi.push('MX thiếu AAAA');
           if (!dossier.ns_ipv6_ready) gapsVi.push('NS thiếu AAAA');
           if (strictChecked && !dossier.strict_glue_ready) gapsVi.push('thiếu Glue TLD');
 
@@ -3525,21 +3590,20 @@
             vi: 'IPv6 QUIC thắng cuộc ở ' + ipv6RttMs + ' ms (0 ms phạt), nhưng vượt bộ đếm ' + staggerMs + ' ms của ' + profName + ' làm sinh 1 kết nối dự phòng bị hủy.',
             en: vuln
           };
-        } else if (!dossier.mx_ipv6_ready) {
-          statusText = { vi: 'Cảnh báo: Thiếu IPv6 Mail MX', en: 'Warn: Missing MX IPv6' };
-          summary = {
-            vi: translateVulnerabilityStatusVi(vuln, dossier.domain),
-            en: vuln
-          };
-        // } else if (strictChecked && !dossier.strict_glue_ready) {
-        } else if (!dossier.mx_ipv6_ready && !mxNotApplicable) {
+        } else if (strictChecked && !dossier.strict_glue_ready) {
           var glueZoneLbl = isVn ? 'Glue .vn' : ('Glue TLD ' + (tld || ''));
           statusText = {
             vi: 'Cảnh báo: Thiếu ' + glueZoneLbl,
             en: 'Warn: Missing Parent TLD Glue'
           };
           summary = {
-            vi: 'Web IPv6 hoạt động (' + ipv6RttMs + ' ms, 0 ms phạt) nhưng thiếu bản ghi ủy quyền ' + glueZoneLbl + ' tại máy chủ quản lý tên miền cấp cao.',
+            vi: 'Web IPv6 hoạt động (' + (isSubMsRtt ? '< 1' : ipv6RttMs) + ' ms, 0 ms phạt) nhưng thiếu bản ghi ủy quyền ' + glueZoneLbl + ' tại máy chủ quản lý tên miền cấp cao.',
+            en: vuln
+          };
+        } else if (!dossier.mx_ipv6_ready && !mxNotApplicable) {
+          statusText = { vi: 'Cảnh báo: Thiếu IPv6 Mail MX', en: 'Warn: Missing MX IPv6' };
+          summary = {
+            vi: translateVulnerabilityStatusVi(vuln, dossier.domain),
             en: vuln
           };
         } else if (routeView.isHairpinV6) {
@@ -3592,6 +3656,7 @@
           strict_skipped: !strictChecked,
           is_non_vn_domain: !isVn,
           raw_probe_ms: probeMs,
+          is_sub_ms_rtt: isSubMsRtt,
           fallback_penalty_ms: effectivePenaltyMs,
           ipv6_rtt_ms: ipv6RttMs,
           ipv4_rtt_ms: rescueRttMs,
@@ -3675,7 +3740,7 @@
           area.innerHTML =
             '<svg class="waterfall-svg" viewBox="0 0 680 98" role="img" aria-label="IPv4 only waterfall">' +
               '<line x1="158" y1="12" x2="158" y2="74" stroke="#ffffff20" stroke-width="1"/>' +
-              '<text x="148" y="36" text-anchor="end" fill="#7d8590" font-family="' + svgFont + '" font-size="11.5">' + escapeHtml(tr('wf_no_aaaa_label')) + '</text>' +
+              '<text x="148" y="36" text-anchor="end" fill="#a3b1c2" font-family="' + svgFont + '" font-size="11.5">' + escapeHtml(tr('wf_no_aaaa_label')) + '</text>' +
               '<text x="168" y="36" fill="#f87171" font-family="' + svgFont + '" font-size="11.5" font-weight="600">' + escapeHtml(zeroRoutesTxt) + '</text>' +
               '<text x="148" y="66" text-anchor="end" fill="#e6edf3" font-family="' + svgFont + '" font-size="11.5">' + escapeHtml(tr('wf_fallback_label')) + '</text>' +
               '<rect x="158" y="50" width="180" height="22" rx="4" fill="#e8953a"/>' +
@@ -3731,7 +3796,7 @@
             var x = scaleOk(t).toFixed(1);
             return (
               '<line x1="' + x + '" y1="10" x2="' + x + '" y2="68" stroke="#ffffff14" stroke-width="1"/>' +
-              '<text x="' + x + '" y="86" text-anchor="middle" fill="#7d8590" font-family="ui-monospace,monospace" font-size="10">' + t + 'ms</text>'
+              '<text x="' + x + '" y="86" text-anchor="middle" fill="#a3b1c2" font-family="ui-monospace,monospace" font-size="10">' + t + 'ms</text>'
             );
           }).join('');
 
@@ -3780,7 +3845,7 @@
           var x = scaleX(t).toFixed(1);
           return (
             '<line x1="' + x + '" y1="12" x2="' + x + '" y2="112" stroke="#ffffff14" stroke-width="1"/>' +
-            '<text x="' + x + '" y="132" text-anchor="middle" fill="#7d8590" font-family="ui-monospace,monospace" font-size="10">' + t + 'ms</text>'
+            '<text x="' + x + '" y="132" text-anchor="middle" fill="#a3b1c2" font-family="ui-monospace,monospace" font-size="10">' + t + 'ms</text>'
           );
         }).join('');
 
@@ -3871,35 +3936,41 @@
 
         var dock = $('tvn-mobile-dock');
         if (dock) {
+          dock.innerHTML = '';
+          var addDockLink = function (label, href, external) {
+            var a = document.createElement('a');
+            a.href = href;
+            a.textContent = nfc(label);
+            if (external) {
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+            }
+            dock.appendChild(a);
+          };
           if (!COMMERCIAL_CFG.has_contacts) {
-            dock.hidden = true;
-            document.body.classList.remove('has-mobile-dock');
+            dock.setAttribute('data-mode', 'nav');
+            dock.setAttribute('aria-label', isEn ? 'Quick Navigation' : nfc('Điều hướng nhanh'));
+            addDockLink(isEn ? 'Domain Audit' : 'Kiểm toán .vn', '#audit', false);
+            addDockLink(isEn ? 'HEv3 Race' : 'Đua giao thức', '#race', false);
+            addDockLink(isEn ? 'Quality' : 'Chất lượng', '#quality', false);
+            addDockLink('API', '#api', false);
           } else {
-            dock.innerHTML = '';
-            var addDockLink = function (label, href, external) {
-              var a = document.createElement('a');
-              a.href = href;
-              a.textContent = nfc(label);
-              if (external) {
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
-              }
-              dock.appendChild(a);
-            };
-            addDockLink(isEn ? 'Audit .vn' : 'Kiểm tra .vn', '#audit', false);
+            dock.setAttribute('data-mode', 'commercial');
+            dock.setAttribute('aria-label', 'NOC Quick Contact');
+            addDockLink(isEn ? 'Domain Audit' : 'Kiểm toán .vn', '#audit', false);
             if (COMMERCIAL_CFG.zalo_url) addDockLink('Zalo NOC', COMMERCIAL_CFG.zalo_url, true);
             if (COMMERCIAL_CFG.hotline_tel_uri) {
-              addDockLink(isEn ? 'Call NOC' : 'Gọi kỹ sư', COMMERCIAL_CFG.hotline_tel_uri, false);
+              addDockLink(isEn ? 'Call Architect' : 'Gọi kỹ sư', COMMERCIAL_CFG.hotline_tel_uri, false);
             } else if (COMMERCIAL_CFG.noc_email) {
               addDockLink('Email NOC', 'mailto:' + COMMERCIAL_CFG.noc_email, false);
             }
-            dock.hidden = false;
-            document.body.classList.add('has-mobile-dock');
           }
+          dock.hidden = false;
+          document.body.classList.add('has-mobile-dock');
         }
       }
 
-      // Dual-Mandate (IPv6-MaaS + Transvina PQ-Edge) Contextual Call-to-Action
+      // Consultative Post-Evidence Advisory (IPv6-MaaS + Transvina PQ-Edge Perimeter SLA)
       function renderCommercialRescueCta(report) {
         var box = $('tvn-rescue-cta');
         if (!box) return;
@@ -3921,41 +3992,57 @@
           );
         }
 
-        var hasPain = Boolean(
-          report.status_class !== 'ok' ||
+        var webOrPqcOrGluePain = Boolean(
           report.fallback_penalty_ms > 0 ||
           !report.web_ipv6_ready ||
           !report.web_ipv6_reachable ||
           (!report.is_non_vn_domain && !report.strict_skipped && !report.strict_glue_ready) ||
           pqcGap
         );
+        var mxOnlyGap = !webOrPqcOrGluePain && !report.mx_ipv6_ready && !report.mx_not_applicable;
+        var hasPain = Boolean(webOrPqcOrGluePain || mxOnlyGap || report.status_class !== 'ok');
         box.setAttribute('data-state', hasPain ? 'pain' : 'healthy');
         box.innerHTML = '';
 
         var kicker = document.createElement('span');
         kicker.className = 'rescue-kicker';
         kicker.textContent = hasPain
-          ? (isEn ? 'IPv6-MaaS & PQ-Edge • 2-Hour Rescue SLA' : nfc('IPv6-MaaS & PQ-Edge • Cứu hộ hạ tầng 2 giờ'))
-          : (isEn ? '6-Gate Verified • 24/7 Drift Guard' : nfc('Đạt chuẩn 6 cổng • Giám sát trôi cấu hình 24/7'));
+          ? (isEn ? 'IPv6-MaaS & PQ-Edge Advisory • Target 2h Perimeter SLA' : nfc('Tư vấn Kiến trúc IPv6-MaaS & PQ-Edge • SLA Bọc biên mục tiêu 2 giờ'))
+          : (isEn ? '6-Gate Verified • Continuous Drift Monitoring' : nfc('Đạt chuẩn 6 cổng • Giám sát chống trôi cấu hình 24/7'));
 
         var bodyDiv = document.createElement('div');
         var h3 = document.createElement('h3');
         h3.className = 'rescue-title';
-        h3.textContent = hasPain
-          ? (isEn ? ('Upgrade IPv6-Only & TCVN Post-Quantum Shield for ' + report.domain) : nfc('Nâng cấp IPv6-Only & Lá chắn Hậu lượng tử TCVN cho ' + report.domain))
-          : (isEn ? (report.domain + ' is Dual-Stack & TCVN ML-KEM ready') : nfc(report.domain + ' đạt chuẩn Song ngăn IPv6 & Hậu lượng tử TCVN'));
+        h3.textContent = mxOnlyGap
+          ? (isEn ? ('Web & TCVN PQC Ready — Complete Mail MX IPv6 for ' + report.domain) : nfc('Web & Hậu lượng tử TCVN đã đạt chuẩn — Hoàn tất IPv6 Mail MX cho ' + report.domain))
+          : hasPain
+            ? (isEn ? ('Architectural Remediation Plan for ' + report.domain) : nfc('Phương án Kiến trúc Bọc biên IPv6-Only & Hậu lượng tử TCVN cho ' + report.domain))
+            : (isEn ? (report.domain + ' satisfies Dual-Stack & TCVN ML-KEM checks') : nfc(report.domain + ' đáp ứng kiểm tra Song ngăn IPv6 & Hậu lượng tử TCVN'));
 
         var p = document.createElement('p');
         p.className = 'rescue-desc';
-        p.textContent = hasPain
+        p.textContent = mxOnlyGap
           ? (isEn
-              ? 'Deploy Transvina PQ-Edge in 2 hours: Dual-Stack IPv6, HTTP/3 QUIC, 4-leg X25519MLKEM768, and VNNIC AAAA Glue without rewriting legacy apps (Decisions 3369 & 1226/QĐ-TTg).'
-              : nfc('Triển khai Transvina PQ-Edge trong 2 giờ: bọc biên Song ngăn IPv6, HTTP/3 QUIC, mật mã lai X25519MLKEM768 và bổ sung Glue AAAA mà không cần sửa mã nguồn Legacy (QĐ 3369 & 1226/QĐ-TTg).'))
+              ? 'Web IPv6, HTTP/3 QUIC, TCVN X25519MLKEM768, and TLD Glue passed—publish AAAA records on your MX mail gateways (or RFC 7505 Null-MX if the domain sends no mail) to close Gate 1B.'
+              : nfc('Web IPv6, HTTP/3 QUIC, mật mã TCVN X25519MLKEM768 và Glue TLD đều đạt chuẩn — bổ sung bản ghi AAAA cho máy chủ nhận thư MX (hoặc Null-MX RFC 7505 nếu không vận hành thư) để khép kín Cổng 1B.'))
+          : hasPain
+            ? (isEn
+                ? 'Deploy a Transvina PQ-Edge reverse-proxy perimeter (Dual-Stack IPv6, HTTP/3 QUIC, 4-leg X25519MLKEM768, and registrar AAAA Glue) forwarding over private IPv4 loopback without modifying legacy application code (Decisions 3369 & 1226/QĐ-TTg).'
+                : nfc('Triển khai lớp biên Transvina PQ-Edge (Song ngăn IPv6, HTTP/3 QUIC, mật mã lai X25519MLKEM768 và ủy quyền Glue AAAA) kết nối về máy chủ hiện hữu qua IPv4 nội bộ mà không sửa mã nguồn ứng dụng Legacy (QĐ 3369 & 1226/QĐ-TTg).'))
           : (isEn
-              ? 'Export the signed Typst PDF dossier for Decision 3369 & 125/QĐ-TTg compliance records or enable 24/7 DNS/QUIC/PQC drift alerts.'
-              : nfc('Xuất hồ sơ PDF (Typst) phục vụ nghiệm thu Quyết định 3369, 125 & 1226/QĐ-TTg hoặc bật cảnh báo trôi cấu hình DNS/QUIC/PQC 24/7.'));
+              ? 'Archive the Typst PDF dossier for Decision 3369 & 125/QĐ-TTg compliance evidence or enable automated DNS, QUIC, and certificate drift alerts.'
+              : nfc('Lưu trữ hồ sơ PDF (Typst) phục vụ đối chiếu Quyết định 3369, 125 & 1226/QĐ-TTg hoặc bật cảnh báo trôi cấu hình DNS, QUIC và chứng chỉ tự động.'));
         bodyDiv.appendChild(h3);
         bodyDiv.appendChild(p);
+
+        if (hasPain && !mxOnlyGap) {
+          var scope = document.createElement('p');
+          scope.className = 'rescue-scope';
+          scope.textContent = isEn
+            ? 'Target 2-Hour SLA Scope: Covers external DNS / Caddy–Nginx PQ-Edge perimeter proxy cutover and 6-Gate verification once registrar delegation and origin firewall ACLs are ready (excludes internal ERP/database refactoring; subject to DNS TTL propagation).'
+            : nfc('Phạm vi SLA bọc biên mục tiêu 2 giờ: Áp dụng cho cấu hình biên DNS / Reverse Proxy Caddy–Nginx PQ-Edge và nghiệm thu 6 cổng sau khi sẵn sàng quyền trỏ DNS & ACL tường lửa gốc (không bao gồm viết lại mã nguồn ERP/CSDL nội bộ; phụ thuộc thời gian lan truyền TTL DNS).');
+          bodyDiv.appendChild(scope);
+        }
 
         var actions = document.createElement('div');
         actions.className = 'rescue-actions';
@@ -3965,18 +4052,18 @@
           z.href = COMMERCIAL_CFG.zalo_url;
           z.target = '_blank';
           z.rel = 'noopener noreferrer';
-          z.textContent = isEn ? 'Zalo NOC Engineer' : nfc('Zalo Kỹ sư NOC');
+          z.textContent = isEn ? 'Consult Solutions Architect (Zalo)' : nfc('Trao đổi Kỹ sư Kiến trúc (Zalo)');
           actions.appendChild(z);
         }
         if (COMMERCIAL_CFG.noc_email) {
           var m = document.createElement('a');
           m.className = 'btn-cy';
-          var subj = encodeURIComponent((hasPain ? '[IPv6 & PQ-Edge Rescue] ' : '[6-Gate Drift Guard] ') + report.domain);
-          var mailBody = encodeURIComponent('Domain: ' + report.domain + '\nStatus: ' + (report.raw_vulnerability_status || 'Assessment'));
+          var subj = encodeURIComponent((hasPain ? '[PQ-Edge Architecture Plan] ' : '[6-Gate Drift Monitoring] ') + report.domain);
+          var mailBody = encodeURIComponent('Domain: ' + report.domain + '\nObserved Status: ' + (report.raw_vulnerability_status || 'Assessment'));
           m.href = 'mailto:' + COMMERCIAL_CFG.noc_email + '?subject=' + subj + '&body=' + mailBody;
           m.textContent = hasPain
-            ? (isEn ? 'Request 2-Hour Rescue' : nfc('Yêu cầu cứu hộ 2 giờ'))
-            : (isEn ? 'Enable 24/7 Drift Alerts' : nfc('Đăng ký giám sát 24/7'));
+            ? (isEn ? 'Request Perimeter Plan' : nfc('Nhận phương án kỹ thuật'))
+            : (isEn ? 'Enable Drift Monitoring' : nfc('Đăng ký giám sát cấu hình'));
           actions.appendChild(m);
         }
         if (COMMERCIAL_CFG.hotline_tel_uri && COMMERCIAL_CFG.hotline_display) {
@@ -4034,9 +4121,12 @@
           var cls = report.status_class === 'crit' ? 'rd' : 'am';
           $('a-penalty').innerHTML = '<span class="' + cls + ' mono">+' + report.fallback_penalty_ms + (isVi ? ' ms phạt' : ' ms') + '</span>';
         } else {
+          var rttNote = report.is_sub_ms_rtt
+            ? (isVi ? '< 1 ms · Nội bộ trạm đo' : '< 1 ms · Local Node')
+            : (report.ipv6_rtt_ms + ' ms RTT');
           $('a-penalty').innerHTML =
             '<span class="gr">' + escapeHtml(isVi ? '0 ms phạt' : '0 ms penalty') + '</span> ' +
-            '<span class="mut2 mono">(' + report.ipv6_rtt_ms + ' ms RTT)</span>';
+            '<span class="mut2 mono">(' + escapeHtml(rttNote) + ')</span>';
         }
 
         renderRollingMetrics(report, currentLang);
@@ -4330,6 +4420,9 @@
           ? tr('bool_vantage_skip')
           : fmtPlainBool(r.web_ipv6_reachable);
 
+        var modalRttLbl = r.is_sub_ms_rtt
+          ? (isVi ? '< 1 ms · Nội bộ trạm đo' : '< 1 ms · Local Node')
+          : (r.ipv6_rtt_ms + ' ms RTT');
         var penaltyDisplay = r.is_ipv4_only
           ? (isVi ? 'Không áp dụng (Chỉ IPv4)' : 'N/A (IPv4-Only)')
           : r.is_vantage_ipv4_only
@@ -4337,8 +4430,8 @@
             : (r.fallback_penalty_ms > 0
                 ? ('+' + r.fallback_penalty_ms + (isVi ? ' ms phạt' : ' ms penalty'))
                 : (isVi
-                    ? ('0 ms phạt (' + r.ipv6_rtt_ms + ' ms RTT)')
-                    : ('0 ms penalty (' + r.ipv6_rtt_ms + ' ms RTT)')));
+                    ? ('0 ms phạt (' + modalRttLbl + ')')
+                    : ('0 ms penalty (' + modalRttLbl + ')')));
 
         var rv = r.route_view || buildRouteLocalityView(r, r.is_vantage_ipv4_only);
         var routeBadge = (rv.badge[currentLang] || rv.badge.vi).replace(/^[✓⚠—]\s*/, '');
@@ -4356,7 +4449,7 @@
           profLabel,
           fmtPlainBool(r.web_ipv6_ready),
           reachDisplay,
-          fmtPlainBool(r.mx_ipv6_ready),
+          r.mx_not_applicable ? (isVi ? '— Không áp dụng (Không có MX)' : '— N/A (No Mail MX)') : fmtPlainBool(r.mx_ipv6_ready),
           fmtPlainBool(r.ns_ipv6_ready),
           formatGluePlainText(r),
           penaltyDisplay,
@@ -4618,8 +4711,8 @@
 
         applyLanguage(currentLang);
 
-        // Inspect real client/WAN transport (/api/whoami), then run Section 1 browser race only.
-        // Section 3 (.vn Enterprise Domain Auditor) awaits explicit user input or preset click.
+        // Inspect real client/WAN transport (/api/whoami), then run Section 2 browser race lab only.
+        // Hero (#audit Enterprise Domain Auditor) awaits explicit user input or preset click.
         loadWhoami().then(function () {
           runRace(false);
         });
