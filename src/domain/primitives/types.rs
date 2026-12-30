@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::errors::AuditError;
 use crate::domain::locality::RouteLocalityReport;
 use crate::domain::metrics::RollingWindowMetrics;
-use crate::domain::pqc::DualStackPqcMatrix;
+use crate::domain::pqc::{DualStackPqcMatrix, MxIpv6Status};
 
 /// IETF `draft-ietf-happy-happyeyeballs-v3-06` §4.1, §4.2 & §10:
 /// Recommended `Resolution Delay` lowered from 50ms (RFC 8305) to 25ms.
@@ -581,6 +581,8 @@ pub struct DomainReport {
     pub web_ipv6_ready: bool,
     pub web_ipv6_reachable: bool,
     pub mx_ipv6_ready: bool,
+    #[serde(default)]
+    pub mx_status: MxIpv6Status,
     pub ns_ipv6_ready: bool,
     pub strict_glue_ready: Option<bool>,
     pub probe_rtt_ms: Option<u64>,

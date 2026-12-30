@@ -34,7 +34,7 @@ use super::types::{
 const VANTAGE_EGRESS_POS_TTL: Duration = Duration::from_secs(60); // Increased from 15.
 const VANTAGE_EGRESS_NEG_TTL: Duration = Duration::from_secs(3);
 const ALT_SVC_HEAD_TIMEOUT: Duration = Duration::from_millis(950);
-const QUIC_TRAP_CONFIRM_TIMEOUT: Duration = Duration::from_millis(900); // New
+const QUIC_TRAP_CONFIRM_TIMEOUT: Duration = Duration::from_millis(1450); // Covers 2x 255ms/510ms ML-KEM QUIC PTOs
 
 /// Zero-packet kernel routing-table probe toward VNNIC (`2001:dc8:1:2::25`) and Cloudflare (`2606:4700:4700::1111`).
 /// Never caches `false`, so `systemd` services starting ahead of Netplan IPv6 DAD self-heal immediately.
@@ -153,6 +153,9 @@ pub struct Pending;
 
 pub struct DnsFailed {
     pub resolved_ipv4: Option<Ipv4Addr>,
+    pub mx_status: crate::domain::pqc::MxIpv6Status,
+    pub ns_ipv6_ready: bool,
+    pub strict_glue_ready: Option<bool>,
     pub https_rr: HttpsRrTelemetry,
 }
 
@@ -161,6 +164,7 @@ pub struct InfrastructureResolved {
     pub web_ipv6_ready: Option<Ipv6Addr>,
     /// Distinct secondary `AAAA` candidate for HEv3 multi-VIP CDN failover (stack-only, zero heap).
     pub web_ipv6_backup: Option<Ipv6Addr>,
+    pub mx_status: crate::domain::pqc::MxIpv6Status,
     pub mx_ipv6_ready: bool,
     pub ns_ipv6_ready: bool,
     pub strict_glue_ready: Option<bool>,
@@ -196,6 +200,9 @@ impl AuditTarget<Pending> {
                     domain: self.domain,
                     state: DnsFailed {
                         resolved_ipv4: None,
+                        mx_status: crate::domain::pqc::MxIpv6Status::NotApplicable,
+                        ns_ipv6_ready: false,
+                        strict_glue_ready: strict_mode.then_some(false),
                         https_rr: HttpsRrTelemetry::default(),
                     },
                 });
@@ -206,7 +213,8 @@ impl AuditTarget<Pending> {
                     resolved_ipv4: None,
                     web_ipv6_ready: Some(v6_lit),
                     web_ipv6_backup: None,
-                    mx_ipv6_ready: false,
+                    mx_status: crate::domain::pqc::MxIpv6Status::NotApplicable,
+                    mx_ipv6_ready: true,
                     ns_ipv6_ready: false,
                     strict_glue_ready: strict_mode.then_some(false),
                     https_rr: HttpsRrTelemetry::default(),
@@ -242,7 +250,7 @@ impl AuditTarget<Pending> {
             }
         };
 
-        let (v4_res, v6_res, https_out, dns64_pref96, mx_ready, ns_ready, strict_glue) = tokio::join!(
+        let (v4_res, v6_res, https_out, dns64_pref96, mx_status, ns_ready, strict_glue) = tokio::join!(
             v4_fut,
             v6_fut,
             inspect_https_record_recursive(resolver, domain_str),
@@ -356,14 +364,19 @@ impl AuditTarget<Pending> {
             https_out.elapsed_ms,
         );
 
-        if web_ipv6.is_some() || mx_ready || ns_ready {
+        let has_any_ipv6_dns = web_ipv6.is_some()
+            || matches!(mx_status, crate::domain::pqc::MxIpv6Status::VerifiedIpv6)
+            || ns_ready;
+
+        if has_any_ipv6_dns {
             Ok(AuditTarget {
                 domain: self.domain,
                 state: InfrastructureResolved {
                     resolved_ipv4,
                     web_ipv6_ready: web_ipv6,
                     web_ipv6_backup,
-                    mx_ipv6_ready: mx_ready,
+                    mx_status,
+                    mx_ipv6_ready: mx_status.counts_as_gate_pass(),
                     ns_ipv6_ready: ns_ready,
                     strict_glue_ready: strict_glue,
                     https_rr,
@@ -375,6 +388,9 @@ impl AuditTarget<Pending> {
                 domain: self.domain,
                 state: DnsFailed {
                     resolved_ipv4,
+                    mx_status,
+                    ns_ipv6_ready: ns_ready,
+                    strict_glue_ready: strict_glue,
                     https_rr,
                 },
             })
@@ -775,12 +791,17 @@ fn shared_tls_configs() -> Result<&'static TlsTcpConfigs, AuditError> {
             }
             let shared_roots = Arc::new(root_store);
 
-            let mut h2_or_h1 = rustls::ClientConfig::builder()
+            let provider = crate::quic_audit::browser_accurate_aws_lc_provider();
+            let mut h2_or_h1 = rustls::ClientConfig::builder_with_provider(provider.clone())
+                .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+                .map_err(|e| e.to_string())?
                 .with_root_certificates(shared_roots.clone())
                 .with_no_client_auth();
             h2_or_h1.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
-            let mut h1_only = rustls::ClientConfig::builder()
+            let mut h1_only = rustls::ClientConfig::builder_with_provider(provider)
+                .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+                .map_err(|e| e.to_string())?
                 .with_root_certificates(shared_roots)
                 .with_no_client_auth();
             h1_only.alpn_protocols = vec![b"http/1.1".to_vec()];
@@ -1089,6 +1110,11 @@ fn reconcile_trap_with_confirmative_quic(
     }
 }
 
+fn is_local_interface_ipv6(target_ip: Ipv6Addr) -> bool {
+    target_ip.is_loopback()
+        || std::net::UdpSocket::bind(SocketAddr::new(IpAddr::V6(target_ip), 0)).is_ok()
+}
+
 async fn sample_ipv6_micro_burst(
     seed_quic_rtt_ms: Option<u64>,
     initial_quic_dropped: bool,
@@ -1097,59 +1123,61 @@ async fn sample_ipv6_micro_burst(
     domain: &ValidatedDomain,
     quic_endpoint: Option<&Endpoint>,
 ) -> RollingWindowMetrics {
-    let mut samples: [Option<u64>; 5] = [None; 5];
+    let mut samples_us: [Option<u64>; 5] = [None; 5];
     let quic_addr = SocketAddr::new(IpAddr::V6(target_ip), service_port);
     let tcp_addr = SocketAddr::new(IpAddr::V6(target_ip), 443);
+    let self_vantage = is_local_interface_ipv6(target_ip);
 
     if let (Some(first_quic_ms), Some(ep), false) =
         (seed_quic_rtt_ms, quic_endpoint, domain.is_ip_literal())
     {
+        // Minimum 1,150ms allows 1 dropped Wi-Fi/GPON UDP packet to complete its 255ms/510ms PTO
+        // without fabricating spurious 20% packet loss on regional HKG/SIN Anycast PoPs.
         let probe_timeout = Duration::from_millis(
             first_quic_ms
                 .saturating_mul(5)
                 .saturating_div(2)
-                .clamp(800, 2500),
+                .clamp(1150, 2500),
         );
+        let seed_us = if first_quic_ms == 0 {
+            500
+        } else {
+            first_quic_ms.saturating_mul(1_000)
+        };
+        let fresh_ep = if initial_quic_dropped {
+            crate::quic_audit::build_shared_ipv6_quic_endpoint().ok()
+        } else {
+            None
+        };
+        let active_ep = fresh_ep.as_ref().unwrap_or(ep);
         let start_idx = if initial_quic_dropped {
-            // Attempt #1 dropped (`samples[0] = None`), confirmative QUIC succeeded (`samples[1]`)
-            samples[1] = Some(first_quic_ms);
+            // Attempt #1 dropped (`samples_us[0] = None`), confirmative QUIC succeeded (`samples_us[1]`)
+            samples_us[1] = Some(seed_us);
             2
         } else {
-            samples[0] = Some(first_quic_ms);
+            samples_us[0] = Some(seed_us);
             1
         };
-        /*
-        for slot in &mut samples[start_idx..] {
-            tokio::time::sleep(Duration::from_millis(40)).await;
-            let t0 = Instant::now();
-            if tokio::time::timeout(
-                probe_timeout,
-                crate::quic_audit::execute_quic_audit(ep, quic_addr, domain),
-            )
-            .await
-            .is_ok_and(|r| r.is_ok())
-            {
-                *slot = Some(t0.elapsed().as_millis() as u64);
-            }
-        }
-        */
-        for slot in &mut samples[start_idx..] {
+        for slot in &mut samples_us[start_idx..] {
             tokio::time::sleep(Duration::from_millis(40)).await;
             let _permit = crate::quic_audit::acquire_quic_handshake_permit().await;
             let t0 = Instant::now();
             if tokio::time::timeout(
                 probe_timeout,
-                crate::quic_audit::execute_quic_audit(ep, quic_addr, domain),
+                crate::quic_audit::execute_quic_audit(active_ep, quic_addr, domain),
             )
             .await
             .is_ok_and(|r| r.is_ok())
             {
-                *slot = Some(t0.elapsed().as_millis() as u64);
+                *slot = Some(t0.elapsed().as_micros() as u64);
             }
+        }
+        if let Some(ep_owned) = fresh_ep {
+            ep_owned.close(quinn::VarInt::from_u32(0), b"burst_done");
         }
     } else {
         let tcp_timeout = Duration::from_millis(1000);
-        for (idx, slot) in samples.iter_mut().enumerate() {
+        for (idx, slot) in samples_us.iter_mut().enumerate() {
             if idx > 0 {
                 tokio::time::sleep(Duration::from_millis(40)).await;
             }
@@ -1158,12 +1186,12 @@ async fn sample_ipv6_micro_burst(
                 .await
                 .is_ok_and(|r| r.is_ok())
             {
-                *slot = Some(t0.elapsed().as_millis() as u64);
+                *slot = Some(t0.elapsed().as_micros() as u64);
             }
         }
     }
 
-    RollingWindowMetrics::from_samples(&samples)
+    RollingWindowMetrics::from_microsecond_samples(&samples_us, self_vantage)
 }
 
 impl AuditTarget<InfrastructureResolved> {
@@ -1767,6 +1795,7 @@ impl AuditTarget<InfrastructureResolved> {
             web_ipv6_ready: self.state.web_ipv6_ready.is_some(),
             web_ipv6_reachable,
             mx_ipv6_ready: self.state.mx_ipv6_ready,
+            mx_status: self.state.mx_status,
             ns_ipv6_ready: self.state.ns_ipv6_ready,
             strict_glue_ready: self.state.strict_glue_ready,
             probe_rtt_ms,
@@ -1784,15 +1813,25 @@ impl AuditTarget<InfrastructureResolved> {
 
 impl AuditTarget<DnsFailed> {
     pub fn generate_report(self) -> DomainReport {
+        // Keep `mx_ipv6_ready = false` when every DNS record is absent (`resolved_ipv4.is_none()`)
+        // so `src/web/handlers.rs` continues returning `400 Bad Request` on NXDOMAIN / lame zones.
+        let domain_exists = self.state.resolved_ipv4.is_some();
+        let mx_status = if domain_exists {
+            self.state.mx_status
+        } else {
+            crate::domain::pqc::MxIpv6Status::MissingIpv6
+        };
+
         DomainReport {
             domain: self.domain,
             resolved_ipv4: self.state.resolved_ipv4,
             resolved_ipv6: None,
             web_ipv6_ready: false,
             web_ipv6_reachable: false,
-            mx_ipv6_ready: false,
-            ns_ipv6_ready: false,
-            strict_glue_ready: Some(false),
+            mx_ipv6_ready: domain_exists && mx_status.counts_as_gate_pass(),
+            mx_status,
+            ns_ipv6_ready: self.state.ns_ipv6_ready,
+            strict_glue_ready: self.state.strict_glue_ready.or(Some(false)),
             probe_rtt_ms: None,
             fallback_penalty_ms: None,
             hev3_verdict: Hev3Verdict::Ipv4OnlyNoAaaa,

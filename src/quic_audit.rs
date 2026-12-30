@@ -306,6 +306,21 @@ pub async fn execute_fresh_socket_quic_audit(
     result
 }
 
+async fn endpoint_connect_within(
+    endpoint: &Endpoint,
+    cfg: ClientConfig,
+    target_addr: SocketAddr,
+    host: &str,
+    budget: Duration,
+    close_reason: &[u8],
+) -> Option<usize> {
+    let connecting = endpoint.connect_with(cfg, target_addr, host).ok()?;
+    let conn = tokio::time::timeout(budget, connecting).await.ok()?.ok()?;
+    let chain_bytes = extract_quic_cert_chain_bytes(&conn);
+    conn.close(VarInt::from_u32(0), close_reason);
+    Some(chain_bytes)
+}
+
 fn extract_quic_cert_chain_bytes(conn: &Connection) -> usize {
     conn.peer_identity()
         .and_then(|any| {
@@ -417,8 +432,8 @@ pub async fn probe_quic_pqc_leg(
         return QuicPqcProbeOutcome::Unreachable;
     };
 
-    if let Ok(connecting) = endpoint.connect_with(tcvn_cfg, target_addr, domain.as_str()) {
-        match tokio::time::timeout(Duration::from_millis(1200), connecting).await {
+    if let Ok(connecting) = endpoint.connect_with(tcvn_cfg.clone(), target_addr, domain.as_str()) {
+        match tokio::time::timeout(Duration::from_millis(1550), connecting).await {
             Ok(Ok(conn)) => {
                 let chain_bytes = extract_quic_cert_chain_bytes(&conn);
                 conn.close(VarInt::from_u32(0), b"pqc_tcvn_ok");
@@ -430,15 +445,43 @@ pub async fn probe_quic_pqc_leg(
             }
             Err(_elapsed) => {
                 // 2-packet ML-KEM QUIC Initial timed out — run 1-packet classical X25519
-                // differential check to distinguish PQC PMTUD blackholes from closed UDP/443.
+                // differential check on a clean socket to separate closed UDP/443 from PMTUD drops.
                 if let Ok(classical_cfg) = shared_classical_quic_client_config() {
-                    if let Ok(c2) =
-                        endpoint.connect_with(classical_cfg, target_addr, domain.as_str())
-                    {
-                        if let Ok(Ok(conn)) =
-                            tokio::time::timeout(Duration::from_millis(900), c2).await
-                        {
-                            conn.close(VarInt::from_u32(0), b"pmtud_diff");
+                    if let Ok(ep_diff) = Endpoint::client(bind_addr) {
+                        let classical_ok = endpoint_connect_within(
+                            &ep_diff,
+                            classical_cfg,
+                            target_addr,
+                            domain.as_str(),
+                            Duration::from_millis(950),
+                            b"pmtud_diff",
+                        )
+                        .await;
+                        ep_diff.close(VarInt::from_u32(0), b"diff_done");
+
+                        if classical_ok.is_some() {
+                            // Confirm once on a fresh ephemeral UDP socket before declaring a PMTUD
+                            // blackhole so transient 2-packet Wi-Fi loss does not false-flag ML-KEM.
+                            if let Ok(ep_retry) = Endpoint::client(bind_addr) {
+                                if let Some(chain_bytes) = endpoint_connect_within(
+                                    &ep_retry,
+                                    tcvn_cfg,
+                                    target_addr,
+                                    domain.as_str(),
+                                    Duration::from_millis(1550),
+                                    b"pqc_retry_ok",
+                                )
+                                .await
+                                {
+                                    ep_retry.close(VarInt::from_u32(0), b"retry_done");
+                                    endpoint.close(VarInt::from_u32(0), b"done");
+                                    return QuicPqcProbeOutcome::Negotiated {
+                                        leg: NegotiatedKemLeg::from_codepoint(0x11EC),
+                                        cert_chain_bytes: chain_bytes,
+                                    };
+                                }
+                                ep_retry.close(VarInt::from_u32(0), b"retry_done");
+                            }
                             endpoint.close(VarInt::from_u32(0), b"done");
                             return QuicPqcProbeOutcome::PqcPmtudBlackhole;
                         }

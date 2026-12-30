@@ -47,7 +47,7 @@
     pqc_browsers_lbl: "Trình duyệt tại VN nhận:",
     pqc_hrr_lbl: "Ưu tiên PQ (HRR):",
     pqc_tls12_lbl: "Hạ cấp TLS 1.2:",
-    pqc_cert_lbl: "Chứng chỉ X.509 & QUIC 3x:",
+    pqc_cert_lbl: "Chứng chỉ X.509:",
     val_pass: "Đạt chuẩn (Có)",
     val_fail: "Thiếu / Lỗi (Không)",
     val_vantage_skip: "Bỏ qua (Máy trạm IPv4-Only)",
@@ -91,7 +91,7 @@
     pqc_browsers_lbl: "What VN Browsers Negotiate:",
     pqc_hrr_lbl: "Server PQ Priority (HRR):",
     pqc_tls12_lbl: "TLS 1.2 Downgrade:",
-    pqc_cert_lbl: "X.509 Horizon & QUIC 3x:",
+    pqc_cert_lbl: "X.509 Certificate:",
     val_pass: "Verified (Pass)",
     val_fail: "Missing / Failed",
     val_vantage_skip: "Skipped (Host IPv4-Only)",
@@ -145,6 +145,13 @@
   ))
   place(top + left, line(start: (3.9pt, 2.7pt), end: (3.9pt, 4.6pt), stroke: (paint: warn_fg, thickness: 0.95pt, cap: "round")))
   place(top + left, dx: 3.4pt, dy: 5.2pt, circle(radius: 0.5pt, fill: warn_fg, stroke: none))
+})
+
+// Pure Typst vector upward arrow replacing missing ↑ (U+2191) in embedded 1,326-glyph Roboto
+#let icon_up = box(width: 5.2pt, height: 6.6pt, baseline: 0.6pt, {
+  place(top + left, line(start: (2.6pt, 5.9pt), end: (2.6pt, 1.0pt), stroke: (paint: muted, thickness: 1.05pt, cap: "round")))
+  place(top + left, line(start: (0.8pt, 2.9pt), end: (2.6pt, 1.0pt), stroke: (paint: muted, thickness: 1.05pt, cap: "round")))
+  place(top + left, line(start: (4.4pt, 2.9pt), end: (2.6pt, 1.0pt), stroke: (paint: muted, thickness: 1.05pt, cap: "round")))
 })
 
 #let severity_palette(sev) = {
@@ -215,6 +222,15 @@
     text(weight: "bold", fill: col)[#custom]
   } else {
     full_bool(r.strict_glue_ready)
+  }
+}
+
+#let full_mx_status(r) = {
+  let custom = r.at("mx_display", default: none)
+  if custom != none {
+    text(weight: "bold", fill: muted)[#custom]
+  } else {
+    full_bool(r.mx_ipv6_ready)
   }
 }
 
@@ -299,10 +315,11 @@
 )
 #set par(leading: 0.6em, justify: false)
 
-// Intercept every ✓ / ✕ / ⚠ emitted inside JSON strings from src/report.rs
+// Intercept every ✓ / ✕ / ⚠ / ↑ emitted inside JSON strings from src/report.rs
 #show "✓": icon_pass
 #show "✕": icon_crit
 #show "⚠": icon_warn
+#show "↑": icon_up
 
 // ── 1. Executive Header ─────────────────────────────────────────────────────
 #grid(
@@ -388,7 +405,8 @@
         text(weight: "bold", size: 8.3pt)[#r.domain],
         short_bool(r.web_ipv6_ready),
         short_l7_status(r.l7_state),
-        short_bool(r.mx_ipv6_ready),
+        // short_bool(r.mx_ipv6_ready),
+        if r.at("mx_state", default: "") == "na" { text(weight: "bold", fill: muted)[—] } else { short_bool(r.mx_ipv6_ready) },
         short_bool(r.ns_ipv6_ready),
         short_pqc_cell(r.at("pqc_state", default: "muted"), r.at("pqc_short", default: "—")),
         text(size: 7.8pt, weight: "bold", fill: hev3_row_color(r))[#r.latency_summary],
@@ -453,10 +471,12 @@
           ),
           [#t.m_web_dns], full_bool(r.web_ipv6_ready),
           [#t.m_web_l7], full_l7_status(r.l7_state),
-          [#t.m_mx], full_bool(r.mx_ipv6_ready),
+          // [#t.m_mx], full_bool(r.mx_ipv6_ready),
+          [#t.m_mx], full_mx_status(r),
           [#t.m_ns], full_bool(r.ns_ipv6_ready),
           [#t.m_glue], full_glue_status(r),
-          [#t.m_he], text(weight: "bold", fill: hev3_row_color(r))[#r.latency_summary],
+          // [#t.m_he], text(weight: "bold", fill: hev3_row_color(r))[#r.latency_summary],
+          [#r.at("he_metric_label", default: t.m_he)], text(weight: "bold", fill: hev3_row_color(r))[#r.latency_summary],
           [#t.m_route], text(weight: "bold", fill: if r.route_state == "pass" { pass_fg } else if r.route_state == "warn" { warn_fg } else { muted })[#r.route_summary],
           ..if pqc_summary != none {
             (
@@ -470,6 +490,35 @@
             ()
           },
         )
+
+        #let burst_card = r.at("burst_card", default: none)
+        #if burst_card != none [
+          #v(6pt)
+          #block(
+            width: 100%,
+            fill: surface,
+            stroke: 0.6pt + border,
+            inset: (x: 9pt, y: 7pt),
+            radius: 4pt,
+            [
+              #grid(
+                columns: (1fr, auto),
+                align: (left + horizon, right + horizon),
+                text(size: 7.4pt, weight: "bold", fill: accent)[#burst_card.title],
+                status_pill(burst_card.status_badge, burst_card.status_sev),
+              )
+              #v(5pt)
+              #grid(
+                columns: (1fr, 1fr, 1fr, 1fr),
+                column-gutter: 6pt,
+                pqc_leg_box(burst_card.c1_lbl, burst_card.c1_val, burst_card.c1_sev),
+                pqc_leg_box(burst_card.c2_lbl, burst_card.c2_val, burst_card.c2_sev),
+                pqc_leg_box(burst_card.c3_lbl, burst_card.c3_val, burst_card.c3_sev),
+                pqc_leg_box(burst_card.c4_lbl, burst_card.c4_val, burst_card.c4_sev),
+              )
+            ],
+          )
+        ]
 
         #if pqc_card != none [
           #v(6pt)
@@ -506,6 +555,9 @@
               #text(size: 7.5pt, fill: muted)[#pqc_card.tls12_badge  ·  ]
               #text(size: 7.5pt, weight: "bold", fill: ink)[#t.pqc_cert_lbl ]
               #text(size: 7.5pt, fill: muted)[#pqc_card.cert_badge]
+              #if pqc_card.at("p2_contract_badge", default: none) != none [
+                #text(size: 7.5pt, fill: muted)[  ·  #pqc_card.p2_contract_badge]
+              ]
             ],
           )
         ]
