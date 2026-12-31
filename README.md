@@ -1,145 +1,129 @@
-# Transvina IPv6-Audit (`ipv6-audit`)
+# Transvina `ipv6-audit` (`v0.3.7`)
 
-[![Rust](https://img.shields.io/badge/rust-1.85%2B-blue.svg)](https://www.rust-lang.org)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
-[![CI](https://github.com/indianason/ipv6-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/indianason/ipv6-audit/actions/workflows/ci.yml)
-[![Release](https://github.com/indianason/ipv6-audit/actions/workflows/release.yml/badge.svg)](https://github.com/indianason/ipv6-audit/actions/workflows/release.yml)
-[![Latest Version](https://img.shields.io/github/v/release/indianason/ipv6-audit)](https://github.com/indianason/ipv6-audit/releases/latest)
+**6-Gate Enterprise IPv6-Only, Happy Eyeballs v3 (`HTTP/3 QUIC`) & TCVN Post-Quantum (`ML-KEM` / `X.509`) Readiness Engine**
 
-Enterprise IPv6, HTTP/3 QUIC, and Happy Eyeballs v3 readiness analyzer engineered for Vietnam's **2026–2030 IPv6 transition mandate (Decision 3369/QĐ-BKHCN)** and modern Dual-Stack networks.
+[![Version](https://img.shields.io/badge/version-v0.3.7-22d3ee.svg)](CHANGELOG.md)
+[![Unsafe Forbidden](https://img.shields.io/badge/unsafe-forbidden-34d399.svg)](src/lib.rs)
+[![PQC](https://img.shields.io/badge/PQC-RFC%2010024%20X25519MLKEM768-818cf8.svg)](https://www.rfc-editor.org/rfc/rfc10024)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-## 10-Second Quickstart (`v0.3.2` Single Static Binary)
-
-Zero external runtime dependencies — bilingual fonts, `plotters` waterfall renderer, and Typst PDF engine embedded in-memory; post-quantum `X25519MLKEM768` TLS 1.3 powered by `aws-lc-rs`.
-
-**Linux (`x86_64` static MUSL — SHA-256 verify, self-test & Chrome HEv3 audit):**
-```bash
-curl -fsSLO [https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/SHA256SUMS.txt](https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/SHA256SUMS.txt) && \
-curl -fsSLO [https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-linux-amd64.tar.gz](https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-linux-amd64.tar.gz) && \
-sha256sum -c --ignore-missing SHA256SUMS.txt && \
-tar -xzf ipv6-audit-linux-amd64.tar.gz && chmod +x ipv6-audit-linux-amd64 && \
-./ipv6-audit-linux-amd64 --self-test && \
-./ipv6-audit-linux-amd64 --domain viettel.vn --hev3-audit --emulate chrome
-```
-
-**Windows (`cmd.exe` `x86_64` — verified SHA-256 `a8e10619...`):**
-```bat
-curl.exe -fLO [https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-windows-amd64.exe](https://github.com/indianason/ipv6-audit/releases/download/v0.3.2/ipv6-audit-windows-amd64.exe)
-certutil -hashfile ipv6-audit-windows-amd64.exe SHA256
-ipv6-audit-windows-amd64.exe --self-test
-ipv6-audit-windows-amd64.exe --domain viettel.vn --hev3-audit --emulate chrome
-```
-
-| HEv3 & QUIC Trap Latency Waterfall | Executive Bilingual Typst PDF Dossier |
-| :---: | :---: |
-| ![Sample Happy Eyeballs v3 Latency Waterfall](docs/assets/typst-waterfall-preview.png) | ![Sample Executive Typst PDF Audit Dossier](docs/assets/typst-pdf-preview.png) |
-
-> **Help Stress-Test `v0.3.2`:** Running NAT64/DNS64, split-horizon `Type-65 HTTPS`/ECH records, strict TLS 1.3 middleboxes, or enterprise WAFs filtering `UDP/443`? Drop odd packet traces or edge-case verdicts in our **[Pinned Edge-Case Issue](https://github.com/indianason/ipv6-audit/issues)**.
+`ipv6-audit` is a pure-Rust (`#![forbid(unsafe_code)]`), single-binary enterprise network and cryptographic readiness auditor engineered for Vietnam's **2026–2030 IPv6-Only Transition** and **National Post-Quantum Cryptography Roadmap**. It runs both as a high-concurrency CLI batch scanner (emitting CSV + board-ready bilingual **Typst PDF** dossiers completely in RAM) and as a zero-CDN Axum web portal deployed at **[`https://new.ap.vn`](https://new.ap.vn)** ([English UI: `/?lang=en`](https://new.ap.vn/?lang=en)).
 
 ---
 
-## Features
+## Regulatory & Standards Alignment (2026–2030)
 
-- **5-Gate Protocol Introspection:** Evaluates DNS `AAAA`/`MX`/`NS` parity, RFC 9460 `Type-65 HTTPS`/`SVCB` & Encrypted Client Hello (`ECH`) hints, parent-zone TLD `AAAA` glue records, Layer-7 post-quantum TLS 1.3 (`X25519MLKEM768`), and HTTP/3 QUIC reachability.
-- **Happy Eyeballs v3 (HEv3) Protocol Racing:** Probes HTTP/3 QUIC (`quinn` + `rustls` + `aws-lc-rs`) and simulates Apple Safari (`250ms`) and Google Chrome (`300ms`) race timers, exposing silent **QUIC Trap** fallback stalls when `Type-65 HTTPS` advertises `h3` while `UDP/443` is filtered.
-- **Mechanical Sympathy & Typestate Safety:** Powered by `tokio` async I/O, bounded concurrency semaphores, and compile-time typestate transitions (`Pending` → `InfrastructureResolved` → `Hev3State`) that prevent invalid state handling on broken Dual-Stack rollouts.
-- **NAT64 & Routing Locality Awareness:** Detects DNS64 synthesis (`ipv4only.arpa`) and distinguishes domestic routing from high-latency offshore BGP hairpins.
-- **Smart Edge Sanitization:** Strips raw CRM inputs (`https://`, query strings, ports, paths, and bracketed IPv6 literals) prior to DNS and socket execution.
-- **Zero-Dependency Typst PDF & Charting:** Embeds the Typst typesetting engine (`typst-bake`), `Roboto` fonts, and pure-Rust `plotters` (`ab_glyph`) waterfall charts directly into the binary — no LaTeX, Chromium, or OS `fontconfig` libraries required.
-- **Unified CLI & Self-Hosted Web Portal:** Ships both the batch CLI scanner and an optional Axum/PostgreSQL 16 continuous intelligence server (`serve` / `init-admin`) featuring in-RAM `/24` IPv4 and `/48` IPv6 subnet anonymization aligned with Vietnam PDPL.
+- **Vietnam IPv6-Only Program:** Decision **3369/QĐ-BKHCN** (2026–2030 IPv6-Only transition mandate) and Circular **48/2025/TT-BKHCN** (all 18 functional `.vn` SLDs including `.ap.vn`, `.ad.vn`, `.on.vn`, `.io.vn`, `.ai.vn`, `.id.vn` and 64 provincial/municipal `.vn` SLDs).
+- **Vietnam Post-Quantum Cryptography Mandate:** Prime Minister Decisions **125/QĐ-TTg** (July 6, 2026) and **1226/QĐ-TTg** (July 7, 2026), draft **TCVN PQC** standards (`ML-KEM`, `ML-DSA`, `HB-PQSign`), IETF **RFC 10024** (`X25519MLKEM768`), and ETRI `P0..P3` X.509 relying-party transition policies.
+- **IETF Happy Eyeballs v3, SVCB & ECH:** `draft-ietf-happy-happyeyeballs-v3-06` (`25 ms` Resolution Delay, browser stagger profiles), **RFC 8305**, **RFC 9460** (`HTTPS` Type 65, `AliasMode`, `mandatory`, `no-default-alpn`, `_<port>._https.<host>` attrleaf synthesis), and **RFC 9848** (`0xfe0d` `ECHConfigList` wire & PQ-HPKE validation).
+- **Personal Data Protection (PDPL):** Compliant with Vietnam's Personal Data Protection Law & Decree 13/2023/NĐ-CP — zero advertising cookies, zero third-party browser trackers, and automatic in-RAM visitor IP masking to **`/24` (IPv4)** and **`/48` (IPv6)** prefixes (`Asia/Ho_Chi_Minh`, `UTC+07:00`).
 
 ---
 
-## Installation & Supply-Chain Verification
+## The 6-Gate Diagnostic Architecture
 
-### Option 1: Pre-Compiled SLSA-Attested Binaries (Recommended)
+| Gate | Diagnostic Scope | Key Defect Classes Caught |
+| :--- | :--- | :--- |
+| **Gate 1 (`1A`–`1D`)** | **360° DNS Infrastructure** (`Web AAAA`, `Mail MX`, `Auth NS`, parent-TLD `AAAA Glue`) | IPv4-only outages, DNS64/NAT64 `64:ff9b::/96` illusions, lame out-of-bailiwick or missing `.vn` / gTLD glue |
+| **Gate 2** | **DNS `HTTPS` (Type 65 / RFC 9460) & ECH (RFC 9848)** | `H3 no-default-alpn` hard lockouts, partial/legacy-draft/malformed `0xfe0d` ECH, invalid `mandatory` keys, `> 25 ms` `AAAA`/`HTTPS` skew, stale `ipv6hint`s |
+| **Gate 3** | **Happy Eyeballs v3 Layer-7 Race** (`HTTP/3 QUIC` vs. delayed `TCP + TLS 1.3`) | Silent `UDP/443` firewall **QUIC Traps** (`+50 ms` Firefox / `+250 ms` Safari / `+300 ms` Chrome), `Alt-Svc` traps, wasted Visit-#1 H3 RTT |
+| **Gate 4** | **5-Probe Server-Side L7 Micro-Burst** | Intermittent packet loss (`>= 5%`), RFC 3550 jitter (`>= 30 ms`), and post-min bufferbloat climbs (`>= 75 ms`) |
+| **Gate 5** | **Route Locality & Data Sovereignty** (`VNIX` vs. Overseas BGP/PTR) | Asymmetric IPv6 hairpinning (`IPv4` domestic VN while `IPv6` detours via `HKG`/`SIN`) and off-shore `.vn` hosting |
+| **Gate 6** | **4-Leg Dual-Stack TCVN Post-Quantum & X.509 Hygiene** (`IPv6/IPv4` × `TCP/QUIC`) | Split-stack `ML-KEM` drift, 2-packet `X25519MLKEM768` PMTUD blackholes, classical-only HNDL exposure, TLS 1.2 downgrades, separable Chameleon X.509 certs, `> 100d` CA/B 2027 lifespans |
 
-Download standalone binaries from **[Releases](https://github.com/indianason/ipv6-audit/releases/tag/v0.3.2)**:
+---
 
-- **Windows (`x86_64` MSVC):** `ipv6-audit-windows-amd64.exe`
-- **Linux (`x86_64` Static MUSL):** `ipv6-audit-linux-amd64.tar.gz`
+## Quick Start
 
-Verify cryptographic Sigstore SLSA build provenance via GitHub CLI before deploying to production servers:
+### 1. Build & Run Self-Test Canary
+Requires **Rust 1.88+** (built with `aws-lc-rs`; `ring` is purged across the dependency graph for full post-quantum `ML-KEM` support):
 
 ```bash
-gh attestation verify ipv6-audit-linux-amd64.tar.gz \
-  --repo indianason/ipv6-audit \
-  --signer-workflow indianason/ipv6-audit/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.3.2
+cargo build --release --locked
+./target/release/ipv6-audit --self-test
 ```
 
-### Option 2: Build from Source (`--locked`)
-
-Ensure [Rust](https://rustup.rs/) (1.85+) is installed, then compile using the audited lockfile:
+### 2. CLI Single-Target & Bulk Enterprise Audits
+Every CLI audit produces both an 18-column `<stem>_audit.csv` dataset and an executive bilingual `<stem>_audit.pdf` dossier compiled directly in RAM via `typst-bake` + `plotters` (zero external Typst, LaTeX, or headless Chrome binaries required):
 
 ```bash
-git clone [https://github.com/indianason/ipv6-audit.git](https://github.com/indianason/ipv6-audit.git)
-cd ipv6-audit
-cargo install --path . --locked
+# Single domain with deep parent-TLD glue tracing & Safari (250ms) HEv3 profile
+ipv6-audit -d dichvucong.gov.vn --strict-compliance --profile safari --lang vi
+
+# Bulk 16-way concurrent scan evaluating practical 2026-2030 TCVN ML-KEM transport readiness
+ipv6-audit -i targets.txt --concurrency 16 --pqc-policy kem-tcvn --lang en
+
+# Strict CI/CD gate: exit non-zero if any target fails ETRI P2 Hybrid X.509 + ML-KEM policy
+ipv6-audit -i targets.txt --pqc-policy p2 --enforce-pqc-gate
+```
+
+**Supported `--pqc-policy` modes:**
+- `p0` (`P0Legacy`): Baseline X.509 validity and transport reachability check.
+- `p1` (`P1Opportunistic`, default): Accepts valid classical ECC/RSA X.509 chains while auditing 4-leg `ML-KEM` transport negotiation.
+- `kem-tcvn`: Enforces Dual-Stack TCVN `ML-KEM` (`X25519MLKEM768`) transport confidentiality parity for 2026–2030 anti-HNDL readiness.
+- `p2` (`P2HybridRequired`) / `p3` (`P3Continuity`): Strict ETRI relying-party policies requiring CA-issued PQC or LAMPS Atomic Composite X.509 certificates without silent classical promotion.
+
+### 3. Launch the Bilingual Web Portal & REST API
+```bash
+ipv6-audit serve --bind 127.0.0.1:8080
 ```
 
 ---
 
-## Usage
+## HTTP Endpoints (`ipv6-audit serve`)
 
-### Single-Target Audit
+### Public Portal, SEO & Diagnostic APIs
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` · `/?lang=en` | Bilingual Vietnamese / English CISO web portal with localized SSR SEO `<head>` & JSON-LD |
+| `GET` | `/robots.txt` · `/sitemap.xml` | Crawler directives (`noindex` on `ipv4.*`/`ipv6.*` probe hosts) & reciprocal `hreflang` XML sitemap |
+| `GET` | `/og-card.png` | Cached `1200x630` 6-Gate Waterfall PNG social preview card |
+| `GET` | `/api/ping` · `/api/wan-ping` | Sub-millisecond Dual-Stack browser race & local workstation WAN RTT probes (`Timing-Allow-Origin: *`) |
+| `GET` | `/api/whoami` | Client IP family, canonical IP, live Team Cymru BGP ASN/Prefix (`DNS TXT` + `TCP/43` failover), sanitized `PTR`, and TLS/ALPN metadata |
+| `POST` | `/api/audit` | Execute a live 6-Gate + 4-leg TCVN `ML-KEM` domain audit (`{"domain":"viettel.vn","profile":"safari","strict_compliance":true}`) |
+| `GET` | `/api/audit/{domain}/pdf?lang=vi\|en` | Stream the localized Executive Typst PDF dossier from RAM |
 
-Run an audit against a domain with strict parent-TLD `AAAA` glue compliance checks:
-
-```bash
-./ipv6-audit-linux-amd64 --domain [https://viettel.vn](https://viettel.vn) --strict-compliance
-```
-*(On Windows `cmd.exe`, replace `./ipv6-audit-linux-amd64` with `ipv6-audit-windows-amd64.exe`, or `ipv6-audit` if installed via Cargo.)*
-
-Simulate Google Chrome's `300ms` Happy Eyeballs v3 fallback timer to measure QUIC Trap penalties and generate in-memory CSV + Typst PDF reports:
-
-```bash
-ipv6-audit --domain [https://aws.amazon.com/](https://aws.amazon.com/) --hev3-audit --emulate chrome
-```
-
-### Batch Infrastructure Audit
-
-Provide a newline-delimited list of domains (`targets.txt`) to audit an enterprise portfolio concurrently:
-
-```bash
-./ipv6-audit-linux-amd64 --input targets.txt --strict-compliance
-```
-
-*(On Windows `cmd.exe`, run from any directory using an explicit path to your target list:)*
-
-```bat
-ipv6-audit-windows-amd64.exe --input "%USERPROFILE%\Downloads\targets.txt" --strict-compliance
-ipv6-audit-windows-amd64.exe --input "%USERPROFILE%\Downloads\targets.txt" --hev3-audit --emulate safari
-```
+### Protected Same-Origin NOC & PDPL Admin Console
+- `GET /admin`: Static NOC & PDPL Telemetry Console (`X-Robots-Tag: noindex, nofollow, noarchive`, `CORP`/`COOP: same-origin`, strict CSP, zero wildcard CORS).
+- `GET /api/admin/session` · `POST /api/admin/session` · `POST /api/admin/logout`: Argon2id / token authentication minting `HttpOnly; SameSite=Strict; Secure` session cookies with `X-Requested-With` CSRF protection and `/24` & `/48` brute-force lockouts.
+- `GET /api/admin/visitors?limit=50` · `GET /api/admin/dossiers?limit=50`: PDPL-anonymized (`/24` & `/48`) visitor IPv6 adoption telemetry and recent 6-Gate audit dossiers.
 
 ---
 
-## Audit Report Metrics
+## 12-Factor Environment Configuration
 
-Generated PDF and CSV dossiers include the following telemetry fields per target:
+All corporate and deployment settings are optional; when `TRANSVINA_*` identity variables are unset, `ipv6-audit` runs in **100% vendor-neutral open-source mode**.
 
-| Field Name | Description |
-| :--- | :--- |
-| `web_ipv6_ready` | Root domain publishes a valid `AAAA` routing record. |
-| `web_ipv6_reachable` | Layer-7 HTTPS/TLS 1.3 handshake succeeded over native IPv6. |
-| `mx_ipv6_ready` | Mail Exchange (`MX`) hosts support IPv6 routing. |
-| `ns_ipv6_ready` | Authoritative Nameservers (`NS`) support Dual-Stack IPv6 queries. |
-| `strict_glue_ready` | Parent TLD registry (e.g., `.vn`) serves matching IPv6 `AAAA` glue delegation. |
-| `fallback_penalty_ms` | Measured Happy Eyeballs v3 fallback penalty (`ms`) waited on IPv6 QUIC before falling back to IPv4 (rendered in the PDF waterfall chart). |
-| `vulnerability_status` | Synthesized architectural diagnosis (e.g., `Critical Web Down`, `QUIC Trap Latency`). |
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | *(in-memory)* | Optional PostgreSQL DSN (`PgAuditRepository` + PDPL-masked `PgVisitorRepository`) |
+| `EDGE_POP` | `HostingViet · HAN` | Edge PoP label displayed in `/api/whoami` and NOC telemetry |
+| `TRANSVINA_PQC_POLICY` | `p1` | Default relying-party X.509/PQC policy (`p0`, `p1`, `p2`, `p3`) stamped on web audits |
+| `TRANSVINA_PUBLIC_ORIGIN` | *(dynamic validated `Host`)* | Canonical HTTPS origin (e.g., `https://new.ap.vn`), enabling O(1) `OnceLock<Bytes>` SSR HTML caching |
+| `TRANSVINA_BRAND_NAME` | `ipv6-audit` | Portal brand name, `<title>`, Open Graph `og:site_name`, and `/og-card.png` headline |
+| `TRANSVINA_LEGAL_NAME` | *(unset)* | Legal entity name for footer authority column & Schema.org `Organization` JSON-LD |
+| `TRANSVINA_TAX_ID` | *(unset)* | Enterprise tax ID (`taxID` in `Organization` JSON-LD; omitted when unset) |
+| `TRANSVINA_ADDRESS_VI` / `_EN` | *(unset)* | Localized office / PoP address for Vietnamese and English views |
+| `TRANSVINA_HOTLINE` | *(unset)* | Consulting / NOC phone number (sanitized to canonical `tel:` URI) |
+| `TRANSVINA_ZALO_URL` | *(unset)* | HTTPS Zalo NOC advisory link for post-audit `IPv6-MaaS & PQ-Edge` CTA |
+| `TRANSVINA_NOC_EMAIL` | *(unset)* | NOC architect email address for remediation plans & drift alerts |
+| `SELF_TEST_CANARY_HOSTS` | *(3-ASN ring)* | Optional override for `--self-test` Dual-Stack canary hosts |
 
 ---
 
-## Architecture & Quality Doctrine
+## Production Deployment & Verification
 
-Engineered under a **3-Tier Testing Doctrine** enforced on every pull request (`cargo audit --deny warnings`, `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings`):
+On **HostingViet (Hanoi)** Dual-Stack Ubuntu 24.04 VPS nodes (`new.ap.vn`), terminate TLS 1.3 and HTTP/3 QUIC with **Caddy v2.10+ (Go 1.24+)** forwarding to `127.0.0.1:8080`, leaving `tls` curves unpinned so Caddy negotiates hybrid **`X25519MLKEM768` (`RFC 10024`)** natively on both the apex dual-stack host (`new.ap.vn`) and single-stack racing subdomains (`ipv4.new.ap.vn` A-only, `ipv6.new.ap.vn` AAAA-only).
 
-- **Tier 1 (Domain Invariants):** Property-based testing (`proptest`) covering input sanitization, bracketed IPv6 parsing, HEv3 QUIC fallback state machines, PDPL `/24` & `/48` subnet bit-masking, and diagnosis synthesis.
-- **Tier 2 (Unit & Doc Verification):** Deterministic evaluation of DNS/SVCB primitives, timers, public API doc-tests, and DTO mappings.
-- **Tier 3 (Black-Box Integration):** Network fault simulation (`wiremock`), PostgreSQL 16 repository integration, and end-to-end embedded Typst PDF/CSV rendering checks.
+### Verification Gate (3-Tier Testing Doctrine)
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked -j 1
+```
 
 ---
 
 ## License
 
-Licensed under the **Apache License, Version 2.0**. Copyright © 2026 **Transvina**.
+Copyright © 2026 **Transvina**. Licensed under the [Apache License, Version 2.0](LICENSE).
