@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rustls::client::Resumption;
 use rustls::pki_types::ServerName;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
@@ -36,6 +36,12 @@ struct Tls12ProbeOutcome {
     cert_horizon: TriState<CertQuantumHorizon>,
     x509_assessment: Option<X509ChainAssessment>,
     cert_chain_bytes: usize,
+}
+
+enum PqHandshakeStep {
+    Established(TcpTls13Outcome),
+    RejectedAlert,
+    TimedOut,
 }
 
 fn current_unix_secs() -> i64 {
@@ -109,6 +115,49 @@ fn tls12_only_connector() -> Option<TlsConnector> {
     .clone()
 }
 
+async fn attempt_pq_tcp_tls13(
+    connector: &TlsConnector,
+    sni: ServerName<'static>,
+    tcp: TcpStream,
+    handshake_budget: Duration,
+) -> PqHandshakeStep {
+    let _ = tcp.set_nodelay(true);
+    match tokio::time::timeout(handshake_budget, connector.connect(sni, tcp)).await {
+        Ok(Ok(mut tls_stream)) => {
+            let (_, conn) = tls_stream.get_ref();
+            let leg = conn
+                .negotiated_key_exchange_group()
+                .map(|kx| {
+                    TriState::Verified(NegotiatedKemLeg::from_codepoint(u16::from(kx.name())))
+                })
+                .unwrap_or(TriState::NotApplicable);
+
+            let now_ts = current_unix_secs();
+            let (cert_horizon, x509_assessment, cert_chain_bytes) = conn
+                .peer_certificates()
+                .map_or((TriState::NotApplicable, None, 0), |certs| {
+                    let bytes = certs.iter().map(|c| c.as_ref().len()).sum();
+                    match inspect_cert_chain_der_at(certs, Some(now_ts)) {
+                        Some((horizon, assessment)) => {
+                            (TriState::Verified(horizon), Some(assessment), bytes)
+                        }
+                        None => (TriState::NotApplicable, None, bytes),
+                    }
+                });
+            let _ = tls_stream.shutdown().await;
+            PqHandshakeStep::Established(TcpTls13Outcome {
+                leg,
+                cert_horizon,
+                x509_assessment,
+                cert_chain_bytes,
+                pmtud_blackhole: false,
+            })
+        }
+        Ok(Err(_tls_alert)) => PqHandshakeStep::RejectedAlert,
+        Err(_tls_timeout) => PqHandshakeStep::TimedOut,
+    }
+}
+
 async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) -> TcpTls13Outcome {
     let (Some(connector), Ok(sni)) = (
         tls13_pq_connector(),
@@ -134,47 +183,21 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
             pmtud_blackhole: false,
         };
     };
-    let _ = tcp.set_nodelay(true);
 
-    match tokio::time::timeout(
-        Duration::from_millis(1800),
-        connector.connect(sni.clone(), tcp),
-    )
-    .await
-    {
-        Ok(Ok(mut tls_stream)) => {
-            let (_, conn) = tls_stream.get_ref();
-            let leg = conn
-                .negotiated_key_exchange_group()
-                .map(|kx| {
-                    TriState::Verified(NegotiatedKemLeg::from_codepoint(u16::from(kx.name())))
-                })
-                .unwrap_or(TriState::NotApplicable);
-
-            let now_ts = current_unix_secs();
-            let (cert_horizon, x509_assessment, cert_chain_bytes) = conn
-                .peer_certificates()
-                .map_or((TriState::NotApplicable, None, 0), |certs| {
-                    let bytes = certs.iter().map(|c| c.as_ref().len()).sum();
-                    match inspect_cert_chain_der_at(certs, Some(now_ts)) {
-                        Some((horizon, assessment)) => {
-                            (TriState::Verified(horizon), Some(assessment), bytes)
-                        }
-                        None => (TriState::NotApplicable, None, bytes),
-                    }
-                });
-            let _ = tls_stream.shutdown().await;
-            TcpTls13Outcome {
-                leg,
-                cert_horizon,
-                x509_assessment,
-                cert_chain_bytes,
-                pmtud_blackhole: false,
-            }
-        }
-        Err(_tls_timeout) => {
+    match attempt_pq_tcp_tls13(&connector, sni.clone(), tcp, Duration::from_millis(1800)).await {
+        PqHandshakeStep::Established(outcome) => outcome,
+        PqHandshakeStep::RejectedAlert => TcpTls13Outcome {
+            leg: TriState::NotApplicable,
+            cert_horizon: TriState::NotApplicable,
+            x509_assessment: None,
+            cert_chain_bytes: 0,
+            pmtud_blackhole: false,
+        },
+        PqHandshakeStep::TimedOut => {
             // TCP 3-way SYN-ACK succeeded, yet 2-segment X25519MLKEM768 ClientHello stalled:
-            // run 1 confirmative 1-segment classical X25519 probe to isolate PQC PMTUD blackholes.
+            // run 1 differential 1-segment classical X25519 check, followed by 1 confirmative
+            // PQ retry on a clean socket so transient 1,000ms TCP InitialRto retransmissions
+            // under 16-target bulk concurrency never false-flag ML-KEM origins as PMTUD blackholes.
             if let Some(classical) = tls13_classical_connector() {
                 if let Ok(Ok(tcp2)) = tokio::time::timeout(
                     Duration::from_millis(1200),
@@ -185,11 +208,30 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
                     let _ = tcp2.set_nodelay(true);
                     if let Ok(Ok(mut s2)) = tokio::time::timeout(
                         Duration::from_millis(1400),
-                        classical.connect(sni, tcp2),
+                        classical.connect(sni.clone(), tcp2),
                     )
                     .await
                     {
                         let _ = s2.shutdown().await;
+
+                        if let Ok(Ok(tcp3)) = tokio::time::timeout(
+                            Duration::from_millis(1200),
+                            TcpStream::connect(target_addr),
+                        )
+                        .await
+                        {
+                            if let PqHandshakeStep::Established(recovered) = attempt_pq_tcp_tls13(
+                                &connector,
+                                sni,
+                                tcp3,
+                                Duration::from_millis(2200),
+                            )
+                            .await
+                            {
+                                return recovered;
+                            }
+                        }
+
                         return TcpTls13Outcome {
                             leg: TriState::UndecidedTimeout,
                             cert_horizon: TriState::NotApplicable,
@@ -208,13 +250,6 @@ async fn probe_tcp_tls13_leg(target_addr: SocketAddr, domain: &ValidatedDomain) 
                 pmtud_blackhole: false,
             }
         }
-        Ok(Err(_tls_alert)) => TcpTls13Outcome {
-            leg: TriState::NotApplicable,
-            cert_horizon: TriState::NotApplicable,
-            x509_assessment: None,
-            cert_chain_bytes: 0,
-            pmtud_blackhole: false,
-        },
     }
 }
 
@@ -299,6 +334,29 @@ fn build_empty_keyshare_hrr_client_hello(host: &str) -> Option<Vec<u8>> {
     Some(record)
 }
 
+/// Reads at least one complete TLS record header + payload (up to `buf.len()`) so TCP segment
+/// splits never truncate a `HelloRetryRequest` and early EOF/RST returns `None` for fallback retry.
+async fn read_first_tls_record<R: AsyncRead + Unpin>(
+    reader: &mut R,
+    buf: &mut [u8; 512],
+) -> Option<usize> {
+    let mut filled = 0usize;
+    let mut target_len = 5usize;
+
+    while filled < target_len && filled < buf.len() {
+        let n = reader.read(&mut buf[filled..]).await.ok()?;
+        if n == 0 {
+            return (filled >= 5).then_some(filled);
+        }
+        filled += n;
+        if filled >= 5 && target_len == 5 {
+            let rec_len = usize::from(u16::from_be_bytes([buf[3], buf[4]]));
+            target_len = (5 + rec_len).min(buf.len());
+        }
+    }
+    Some(filled)
+}
+
 /// Sends 1 empty-key_share ClientHello listing classical x25519 ahead of TCVN ML-KEM groups
 /// and reads the server's stateless HelloRetryRequest without completing a full handshake.
 pub async fn probe_stateless_hrr_insists_on_pq(
@@ -322,7 +380,11 @@ pub async fn probe_stateless_hrr_insists_on_pq(
     }
 
     let mut buf = [0u8; 512];
-    let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(1400), tcp.read(&mut buf)).await
+    let Ok(Some(n)) = tokio::time::timeout(
+        Duration::from_millis(1400),
+        read_first_tls_record(&mut tcp, &mut buf),
+    )
+    .await
     else {
         return TriState::UndecidedTimeout;
     };
@@ -414,6 +476,26 @@ pub async fn probe_tls12_downgrade_accepted(
         .accepted
 }
 
+/// Suppresses spurious TCP PMTUD blackhole flags when the same IP family's unfragmented `DF=1`
+/// `1,200 B` 2-datagram UDP QUIC leg already negotiated a TCVN-approved `ML-KEM` group.
+#[inline]
+const fn reconcile_tcp_pmtud_with_same_family_quic(
+    tcp_pmtud_bh: bool,
+    same_family_quic: TriState<NegotiatedKemLeg>,
+) -> bool {
+    if !tcp_pmtud_bh {
+        return false;
+    }
+    /*
+    match same_family_quic {
+        TriState::Verified(leg) if leg.standing.is_tcvn_approved() => false,
+        _ => true,
+    }
+    */
+    // Use `matches!` macro directly
+    !matches!(same_family_quic, TriState::Verified(leg) if leg.standing.is_tcvn_approved())
+}
+
 /// Executes the full Dual-Stack (IPv6 + IPv4) x (TCP + QUIC) TCVN ML-KEM & X.509 hygiene check
 /// concurrently against Gate-1 SSRF-vetted SocketAddrs.
 pub async fn audit_dual_stack_pqc(
@@ -422,10 +504,15 @@ pub async fn audit_dual_stack_pqc(
     https_rr_advertises_h3: bool,
     domain: &ValidatedDomain,
 ) -> DualStackPqcMatrix {
-    let policy_addr = pinned_v6.or(pinned_v4);
-    let fallback_policy_addr = if pinned_v6.is_some() { pinned_v4 } else { None };
+    let hrr_primary = pinned_v6.or(pinned_v4);
+    let hrr_fallback = if pinned_v6.is_some() { pinned_v4 } else { None };
+    // Stripe TLS 1.2 probe onto IPv4 first on Dual-Stack hosts so `pinned_v6` never receives
+    // 3 simultaneous TCP SYNs in the same millisecond; stagger 15ms on IPv6-only origins.
+    let tls12_primary = pinned_v4.or(pinned_v6);
+    let tls12_fallback = if pinned_v4.is_some() { pinned_v6 } else { None };
+    let stagger_single_v6 = pinned_v4.is_none() && pinned_v6.is_some();
 
-    let (v6_tcp, v6_quic, v4_tcp, v4_quic, insists_on_pq, tls12_out) = tokio::join!(
+    let (v6_tcp, v6_quic, v4_tcp, v4_quic, insists_on_pq_raw, tls12_out) = tokio::join!(
         async {
             match pinned_v6 {
                 Some(addr) => Some(probe_tcp_tls13_leg(addr, domain).await),
@@ -451,10 +538,10 @@ pub async fn audit_dual_stack_pqc(
             }
         },
         async {
-            match policy_addr {
+            match hrr_primary {
                 Some(addr) => {
                     let first = probe_stateless_hrr_insists_on_pq(addr, domain).await;
-                    match (first, fallback_policy_addr) {
+                    match (first, hrr_fallback) {
                         (TriState::UndecidedTimeout, Some(alt)) => {
                             probe_stateless_hrr_insists_on_pq(alt, domain).await
                         }
@@ -465,10 +552,13 @@ pub async fn audit_dual_stack_pqc(
             }
         },
         async {
-            match policy_addr {
+            if stagger_single_v6 {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+            match tls12_primary {
                 Some(addr) => {
                     let first = probe_tls12_with_cert_fallback(addr, domain).await;
-                    match (first.accepted, fallback_policy_addr) {
+                    match (first.accepted, tls12_fallback) {
                         (TriState::UndecidedTimeout, Some(alt)) => {
                             Some(probe_tls12_with_cert_fallback(alt, domain).await)
                         }
@@ -522,18 +612,44 @@ pub async fn audit_dual_stack_pqc(
     .max()
     .unwrap_or(0);
 
-    let pmtud_bh = v6_tcp.as_ref().is_some_and(|t| t.pmtud_blackhole)
-        || v4_tcp.as_ref().is_some_and(|t| t.pmtud_blackhole)
-        || v6_q_bh
-        || v4_q_bh;
+    let v6_tcp_bh = reconcile_tcp_pmtud_with_same_family_quic(
+        v6_tcp.as_ref().is_some_and(|t| t.pmtud_blackhole),
+        ipv6_quic,
+    );
+    let v4_tcp_bh = reconcile_tcp_pmtud_with_same_family_quic(
+        v4_tcp.as_ref().is_some_and(|t| t.pmtud_blackhole),
+        ipv4_quic,
+    );
+    let pmtud_bh = v6_tcp_bh || v4_tcp_bh || v6_q_bh || v4_q_bh;
+
+    let ipv6_tcp_leg = v6_tcp.map_or(TriState::NotApplicable, |t| t.leg);
+    let ipv4_tcp_leg = v4_tcp.map_or(TriState::NotApplicable, |t| t.leg);
+    let tls12_accepted = tls12_out.map_or(TriState::NotApplicable, |t| t.accepted);
+
+    let any_tls13_verified = ipv6_tcp_leg.verified_opt().is_some()
+        || ipv6_quic.verified_opt().is_some()
+        || ipv4_tcp_leg.verified_opt().is_some()
+        || ipv4_quic.verified_opt().is_some();
+
+    // Legacy TLS 1.2-only stacks that silently drop TLS-1.3-only ClientHellos (`adcvietnam.net`)
+    // lack TLS 1.3 HRR altogether; normalize `UndecidedTimeout` to `NotApplicable` for parity.
+    let insists_on_pq = if !any_tls13_verified
+        && !pmtud_bh
+        && tls12_accepted == TriState::Verified(true)
+        && insists_on_pq_raw == TriState::UndecidedTimeout
+    {
+        TriState::NotApplicable
+    } else {
+        insists_on_pq_raw
+    };
 
     DualStackPqcMatrix {
-        ipv6_tcp: v6_tcp.map_or(TriState::NotApplicable, |t| t.leg),
+        ipv6_tcp: ipv6_tcp_leg,
         ipv6_quic,
-        ipv4_tcp: v4_tcp.map_or(TriState::NotApplicable, |t| t.leg),
+        ipv4_tcp: ipv4_tcp_leg,
         ipv4_quic,
         insists_on_pq,
-        tls12_downgrade_accepted: tls12_out.map_or(TriState::NotApplicable, |t| t.accepted),
+        tls12_downgrade_accepted: tls12_accepted,
         cert_horizon,
         cert_chain_bytes,
         https_rr_advertises_h3,
@@ -568,5 +684,55 @@ mod tests {
         // Rejects oversized or empty hostnames cleanly
         assert!(build_empty_keyshare_hrr_client_hello("").is_none());
         assert!(build_empty_keyshare_hrr_client_hello(&"a".repeat(254)).is_none());
+    }
+
+    #[tokio::test]
+    async fn hrr_record_reader_reassembles_split_tcp_chunks_and_flags_empty_eof() {
+        struct ChunkedReader<'a> {
+            chunks: &'a [&'a [u8]],
+            idx: usize,
+        }
+        impl AsyncRead for ChunkedReader<'_> {
+            fn poll_read(
+                mut self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+                buf: &mut tokio::io::ReadBuf<'_>,
+            ) -> std::task::Poll<std::io::Result<()>> {
+                if self.idx < self.chunks.len() {
+                    let c = self.chunks[self.idx];
+                    self.idx += 1;
+                    buf.put_slice(c);
+                }
+                std::task::Poll::Ready(Ok(()))
+            }
+        }
+
+        let mut buf = [0u8; 512];
+        let mut empty = ChunkedReader {
+            chunks: &[],
+            idx: 0,
+        };
+        assert_eq!(read_first_tls_record(&mut empty, &mut buf).await, None);
+
+        // 5-byte TLS record header split across 2 TCP reads + 7-byte payload
+        let chunks: &[&[u8]] = &[&[0x16, 0x03], &[0x03, 0x00, 0x07], &[1, 2, 3, 4, 5, 6, 7]];
+        let mut split = ChunkedReader { chunks, idx: 0 };
+        assert_eq!(read_first_tls_record(&mut split, &mut buf).await, Some(12));
+    }
+
+    #[test]
+    fn same_family_verified_tcvn_quic_suppresses_spurious_tcp_pmtud_blackhole() {
+        let tcvn_quic = TriState::Verified(NegotiatedKemLeg::from_codepoint(0x11EC));
+        let classical_quic = TriState::Verified(NegotiatedKemLeg::from_codepoint(0x001D));
+
+        assert!(!reconcile_tcp_pmtud_with_same_family_quic(true, tcvn_quic));
+        assert!(reconcile_tcp_pmtud_with_same_family_quic(
+            true,
+            classical_quic
+        ));
+        assert!(reconcile_tcp_pmtud_with_same_family_quic(
+            true,
+            TriState::NotApplicable
+        ));
     }
 }

@@ -1,7 +1,9 @@
 // src/web/api_error.rs
 
+#![forbid(unsafe_code)]
+
 use axum::{
-    http::StatusCode,
+    http::{header, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -23,11 +25,14 @@ pub enum ApiError {
 
 impl ApiError {
     /// Maps client input errors (`AuditError::InvalidDomain`, e.g. `"vnptvn"`) to `400 Bad Request`
-    /// so user typos never trigger `500 Internal Server Error` alerts.
+    /// with a uniform static message so untrusted input is not reflected and internal errors stay opaque.
     #[must_use]
     pub fn from_audit_error(domain: &str, err: AuditError) -> Self {
         match err {
-            AuditError::InvalidDomain(_) => Self::BadRequest(err.to_string()),
+            AuditError::InvalidDomain(_) => Self::BadRequest(
+                "domain must be a valid publicly delegable RFC-1123 hostname (e.g., viettel.vn)"
+                    .to_string(),
+            ),
             other => Self::Internal(format!("audit engine failed for {domain}: {other}")),
         }
     }
@@ -38,19 +43,33 @@ struct ErrorBody {
     error: String,
 }
 
+fn sanitize_client_error_text(raw: &str) -> String {
+    raw.chars().filter(|c| !c.is_control()).take(240).collect()
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, message) = match &self {
-            ApiError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg.clone()),
-            ApiError::NotFound(msg) => (StatusCode::NOT_FOUND, msg.clone()),
-            ApiError::StorageUnavailable(err) => {
+            Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, sanitize_client_error_text(msg)),
+            Self::NotFound(domain) => {
+                let safe_domain = sanitize_client_error_text(domain);
+                tracing::debug!(
+                    domain = %safe_domain,
+                    "requested audit dossier not found in repository"
+                );
+                (
+                    StatusCode::NOT_FOUND,
+                    "requested audit dossier not found; run POST /api/audit first".to_string(),
+                )
+            }
+            Self::StorageUnavailable(err) => {
                 tracing::error!(error = %err, "repository backend failure");
                 (
                     StatusCode::SERVICE_UNAVAILABLE,
                     "storage backend temporarily unavailable".to_string(),
                 )
             }
-            ApiError::Internal(msg) => {
+            Self::Internal(msg) => {
                 tracing::error!(error = %msg, "internal api error");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
@@ -59,20 +78,41 @@ impl IntoResponse for ApiError {
             }
         };
 
-        (status, Json(ErrorBody { error: message })).into_response()
+        (
+            status,
+            [(header::CACHE_CONTROL, "no-store, max-age=0")],
+            Json(ErrorBody { error: message }),
+        )
+            .into_response()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use http_body_util::BodyExt;
+
     use super::*;
 
-    #[test]
-    fn malformed_domain_maps_to_400_bad_request_instead_of_500() {
-        let err =
-            ApiError::from_audit_error("vnptvn", AuditError::InvalidDomain("vnptvn".to_string()));
+    #[tokio::test]
+    async fn malformed_domain_maps_to_400_bad_request_instead_of_500() {
+        let payload = "<script>alert(1)</script>";
+        let err = ApiError::from_audit_error(payload, AuditError::InvalidDomain(payload.into()));
         assert!(matches!(err, ApiError::BadRequest(_)));
-        assert_eq!(err.into_response().status(), StatusCode::BAD_REQUEST);
+        let res = err.into_response();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            res.headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("no-store, max-age=0")
+        );
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        assert!(!std::str::from_utf8(&bytes).unwrap().contains("<script>"));
+
+        let nf = ApiError::NotFound(payload.into()).into_response();
+        assert_eq!(nf.status(), StatusCode::NOT_FOUND);
+        let nf_bytes = nf.into_body().collect().await.unwrap().to_bytes();
+        assert!(!std::str::from_utf8(&nf_bytes).unwrap().contains("<script>"));
 
         let net_err =
             ApiError::from_audit_error("vnpt.vn", AuditError::Timeout("5000ms".to_string()));

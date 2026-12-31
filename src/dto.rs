@@ -251,6 +251,37 @@ impl AuditReport {
                         .to_string(),
                 );
             }
+            if h.has_malformed_ech {
+                if h.has_legacy_draft_ech() {
+                    gaps.push(
+                        "Malformed DNS HTTPS record (obsolete pre-RFC 9848 draft ECHConfigList version — upgrade to 0xfe0d)"
+                            .to_string(),
+                    );
+                } else {
+                    gaps.push(
+                        "Malformed DNS HTTPS record (invalid RFC 9848 ECHConfigList wire payload or public_name)"
+                            .to_string(),
+                    );
+                }
+            }
+            if h.has_invalid_mandatory {
+                gaps.push(
+                    "Malformed DNS HTTPS record (RFC 9460 §8 invalid or unsupported mandatory SvcParamKey skipped by browsers)"
+                        .to_string(),
+                );
+            }
+            if h.has_duplicate_svc_param() {
+                gaps.push(
+                    "Malformed DNS HTTPS record (RFC 9460 §2.2 duplicate or unsorted SvcParamKey in ServiceMode RDATA)"
+                        .to_string(),
+                );
+            }
+            if h.has_malformed_alias {
+                gaps.push(
+                    "Malformed DNS HTTPS record (RFC 9460 §2.4 malformed AliasMode SvcPriority=0 target or illegal SvcParams)"
+                        .to_string(),
+                );
+            }
             if h.has_partial_ech {
                 gaps.push(
                     "Partial ECH on DNS HTTPS: non-ECH sibling ServiceMode records and plain origin fallback are skipped by HEv3 browsers"
@@ -644,5 +675,27 @@ mod tests {
         assert!(rep
             .vulnerability_status
             .contains("DNS HTTPS (Type 65) resolution skew (+32ms"));
+    }
+
+    #[test]
+    fn stage3_detects_rfc9848_ech_and_rfc9460_mandatory_wire_defects() {
+        let mut rep = healthy_base();
+        rep.hev3_verdict = Some(Hev3Verdict::OptimalQuic);
+        let wire_defect_rr = HttpsRrTelemetry {
+            record_present: true,
+            advertises_h3: true,
+            has_ech: true,
+            has_malformed_ech: true,
+            has_invalid_mandatory: true,
+            has_malformed_alias: true,
+            rfc_wire_flags: HttpsRrTelemetry::WIRE_FLAG_LEGACY_DRAFT_ECH
+                | HttpsRrTelemetry::WIRE_FLAG_DUPLICATE_SVC_PARAM,
+            ..Default::default()
+        };
+        rep.synthesize_full_diagnosis(BrowserProfile::Safari, Some(&wire_defect_rr), None);
+        assert!(rep.vulnerability_status.contains("pre-RFC 9848 draft"));
+        assert!(rep.vulnerability_status.contains("RFC 9460 §8"));
+        assert!(rep.vulnerability_status.contains("RFC 9460 §2.2"));
+        assert!(rep.vulnerability_status.contains("RFC 9460 §2.4"));
     }
 }

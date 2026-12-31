@@ -1,5 +1,7 @@
 // src/web/handlers.rs
 
+#![forbid(unsafe_code)]
+
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::fmt::Write as _;
@@ -23,6 +25,7 @@ use tokio::net::TcpStream;
 use tokio::sync::RwLock;
 
 use crate::domain::{
+    pqc::RelyingPartyPqcPolicy,
     primitives::{
         format_vantage_ipv4_only_diagnosis, has_vantage_ipv6_egress, is_global_unicast_ipv6,
         resilient_a_lookup, resilient_aaaa_lookup, resilient_dns_lookup,
@@ -35,7 +38,7 @@ use crate::report::{render_pdf_bytes_with_lang, ReportLang};
 use crate::web::{
     admin_auth::{has_csrf_admin_header, AdminAuthGuard},
     api_error::ApiError,
-    commercial::CommercialProfile,
+    commercial::{is_single_stack_probe_host_header, CommercialProfile},
     state::AppState,
 };
 
@@ -43,22 +46,80 @@ use crate::web::{
 const INDEX_HTML: &str = include_str!("../../web_templates/index1.html");
 const ADMIN_HTML: &str = include_str!("../../web_templates/admin.html");
 
-/// Strips optional URL schemes/paths and validates strict RFC-1123 ASCII hostname syntax.
+fn is_reserved_non_public_tld(tld: &str) -> bool {
+    matches!(
+        tld,
+        "localhost"
+            | "local"
+            | "internal"
+            | "arpa"
+            | "lan"
+            | "corp"
+            | "home"
+            | "intranet"
+            | "onion"
+            | "invalid"
+    )
+}
+
+fn resolve_web_pqc_policy() -> RelyingPartyPqcPolicy {
+    match std::env::var("TRANSVINA_PQC_POLICY")
+        .ok()
+        .as_deref()
+        .map(str::trim)
+    {
+        Some(v) if v.eq_ignore_ascii_case("p0") => RelyingPartyPqcPolicy::P0Legacy,
+        Some(v) if v.eq_ignore_ascii_case("p2") => RelyingPartyPqcPolicy::P2HybridRequired,
+        Some(v) if v.eq_ignore_ascii_case("p3") => RelyingPartyPqcPolicy::P3Continuity,
+        _ => RelyingPartyPqcPolicy::P1Opportunistic,
+    }
+}
+
+/// Strips optional URL schemes/paths/ports and enforces strict public RFC-1123 DNS hostname syntax,
+/// blocking `@` userinfo confusion, IPv4/IPv6 literals, and RFC 6761/6762/8375 internal special-use zones.
 fn normalize_domain_input(raw: &str) -> Result<String, ApiError> {
-    let trimmed = raw.trim();
-    let without_scheme = trimmed
+    const ERR_MSG: &str =
+        "domain must be a valid publicly delegable RFC-1123 hostname (e.g., viettel.vn)";
+
+    let trimmed = raw.trim().to_ascii_lowercase();
+    let candidate = trimmed
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(')'))
+        .and_then(|s| s.rsplit_once("]("))
+        .map(|(_, url)| url.trim())
+        .unwrap_or(trimmed.as_str());
+
+    let without_scheme = candidate
         .strip_prefix("https://")
-        .or_else(|| trimmed.strip_prefix("http://"))
-        .unwrap_or(trimmed);
-    let host = without_scheme
-        .split(['/', '?', '#'])
+        .or_else(|| candidate.strip_prefix("http://"))
+        .unwrap_or(candidate);
+    let authority = without_scheme
+        .split(['/', '?', '#', '\\'])
         .next()
-        .unwrap_or("")
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
+        .unwrap_or("");
+
+    if authority.is_empty() || authority.contains('@') || authority.starts_with('[') {
+        return Err(ApiError::BadRequest(ERR_MSG.to_string()));
+    }
+
+    let raw_host = match authority.split_once(':') {
+        Some((h, port_str)) => {
+            if port_str.parse::<u16>().ok().filter(|&p| p >= 1).is_none() {
+                return Err(ApiError::BadRequest(ERR_MSG.to_string()));
+            }
+            h
+        }
+        None => authority,
+    };
+
+    let host = raw_host.trim_end_matches('.');
+    let tld = host.rsplit('.').next().unwrap_or("");
 
     let is_invalid = host.is_empty()
         || host.len() > 253
+        || !host.contains('.')
+        || tld.bytes().all(|b| b.is_ascii_digit())
+        || is_reserved_non_public_tld(tld)
         || host.split('.').any(|label| {
             label.is_empty()
                 || label.len() > 63
@@ -70,12 +131,10 @@ fn normalize_domain_input(raw: &str) -> Result<String, ApiError> {
         });
 
     if is_invalid {
-        return Err(ApiError::BadRequest(
-            "domain must be a valid RFC-1123 hostname (e.g., viettel.vn)".to_string(),
-        ));
+        return Err(ApiError::BadRequest(ERR_MSG.to_string()));
     }
 
-    Ok(host)
+    Ok(host.to_string())
 }
 
 #[derive(Clone, Debug, Default)]
@@ -405,7 +464,7 @@ async fn lookup_live_ip_metadata(resolver: &TokioResolver, ip: IpAddr) -> IpNetM
 
     let ptr_fut = async {
         match tokio::time::timeout(
-            Duration::from_millis(400), // Decrease from 1,200 to 400.
+            Duration::from_millis(400),
             resilient_dns_lookup(resolver, &arpa_name, RecordType::PTR),
         )
         .await
@@ -414,7 +473,16 @@ async fn lookup_live_ip_metadata(resolver: &TokioResolver, ip: IpAddr) -> IpNetM
                 .answers()
                 .iter()
                 .find_map(|rec| match &rec.data {
-                    RData::PTR(p) => Some(p.to_string().trim_end_matches('.').to_string()),
+                    RData::PTR(p) => {
+                        let clean: String = p
+                            .to_string()
+                            .trim_end_matches('.')
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .take(253)
+                            .collect();
+                        (!clean.is_empty()).then_some(clean)
+                    }
                     _ => None,
                 })
                 .or_else(|| Some("No PTR record (NODATA)".to_string())),
@@ -614,48 +682,11 @@ async fn discover_local_wan_egress(
 }
 
 /// Zero-allocation check skipping `ipv4.` / `ipv6.` single-stack sub-probes so IPv6 adoption %
-/// reflects authentic Dual-Stack Happy Eyeballs winners on `ipv6.transvina.vn`.
+/// reflects authentic Dual-Stack Happy Eyeballs winners on the primary portal host.
+#[inline]
 fn is_forced_single_stack_host(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .and_then(|h| h.get(..4))
-        .is_some_and(|prefix| {
-            prefix.eq_ignore_ascii_case("ipv4.") || prefix.eq_ignore_ascii_case("ipv6.")
-        })
+    is_single_stack_probe_host_header(headers)
 }
-
-/*
-fn extract_forwarded_or_peer_ip(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> Option<IpAddr> {
-    // Trust X-Forwarded-For / X-Real-IP ONLY when peer socket is local Caddy (loopback) or oneshot test (None)
-    let trust_proxy_headers = match connect_ip {
-        Some(ip) => ip.is_loopback(),
-        None => true,
-    };
-    if !trust_proxy_headers {
-        return connect_ip;
-    }
-
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .or_else(|| {
-            headers
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .map(str::trim)
-        })
-        .and_then(|raw| {
-            raw.parse::<IpAddr>()
-                .or_else(|_| raw.parse::<SocketAddr>().map(|sa| sa.ip()))
-                .ok()
-        })
-        .or(connect_ip)
-}
-*/
 
 fn extract_loopback_proxy_ip_raw(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> Option<&str> {
     let trust_proxy_headers = connect_ip.is_none_or(|ip| ip.is_loopback());
@@ -740,30 +771,58 @@ impl<S: Send + Sync> FromRequestParts<S> for AuditClientMeta {
     }
 }
 
-/*
-/// `GET /` — Serves the bilingual Vietnamese/English web portal (`no-store` prevents stale UI HTML).
-pub async fn index_handler() -> Response {
-    (
-        [(header::CACHE_CONTROL, "no-store, max-age=0")],
-        Html(INDEX_HTML),
-    )
-        .into_response()
+#[derive(Deserialize, Default)]
+pub struct IndexLangQuery {
+    pub lang: Option<String>,
 }
-*/
 
-/// `GET /` — Serves the bilingual Vietnamese/English web portal (`no-store` prevents stale UI HTML).
+/// `GET /` & `GET /?lang=en` — Serves the localized Vietnamese/English web portal with SSR SEO `<head>`.
 pub async fn index_handler(
     Extension(commercial): Extension<Arc<CommercialProfile>>,
-    headers: HeaderMap,
+    Query(query): Query<IndexLangQuery>,
+    req: Request,
 ) -> Response {
-    let body = commercial.render_index_bytes(INDEX_HTML, &headers);
-    (
+    let connect_ip = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ci| ci.0.ip());
+    let headers = req.headers();
+    let lang = query
+        .lang
+        .as_deref()
+        .map_or(ReportLang::Vi, ReportLang::from_query);
+    let is_probe_sub = is_forced_single_stack_host(headers);
+    let body = commercial.render_index_bytes_with_lang(INDEX_HTML, headers, connect_ip, lang);
+
+    let mut res = (
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CONTENT_LANGUAGE, lang.as_code()),
             (header::CACHE_CONTROL, "no-store, max-age=0"),
+            (
+                header::HeaderName::from_static("content-security-policy"),
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https: http:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+            ),
         ],
         body,
+    )
+        .into_response();
+
+    if is_probe_sub {
+        res.headers_mut().insert(
+            header::HeaderName::from_static("x-robots-tag"),
+            header::HeaderValue::from_static("noindex, follow"),
+        );
+    }
+    res
+}
+
+/// `GET /.well-known/appspecific/com.chrome.devtools.json` — Quiet `204` for Chrome DevTools workspace probes.
+pub async fn chrome_devtools_well_known_handler() -> Response {
+    (
+        StatusCode::NO_CONTENT,
+        [(header::CACHE_CONTROL, "public, max-age=86400")],
     )
         .into_response()
 }
@@ -899,58 +958,6 @@ pub async fn whoami_handler(
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ci| ci.0.ip());
 
-    /*
-    let trust_proxy_headers = connect_ip.is_none_or(|ip| ip.is_loopback());
-    let forwarded_raw = if trust_proxy_headers {
-        headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.split(',').next())
-            .map(str::trim)
-            .or_else(|| {
-                headers
-                    .get("x-real-ip")
-                    .and_then(|v| v.to_str().ok())
-                    .map(str::trim)
-            })
-    } else {
-        None
-    };
-
-    let parsed_ip: Result<IpAddr, ()> = match forwarded_raw {
-        Some(raw) => raw
-            .parse::<IpAddr>()
-            .or_else(|_| raw.parse::<SocketAddr>().map(|sa| sa.ip()))
-            .map_err(|_| ()),
-        None => Ok(connect_ip.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))),
-    };
-
-    let want_wan = query
-        .wan
-        .as_deref()
-        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-
-    let vantage_ipv6_ready = if want_wan {
-        has_vantage_ipv6_egress().await
-    } else {
-        true
-    };
-
-    let mut ipv4_egress: Option<String> = None;
-    let mut ipv6_egress: Option<String> = None;
-
-    let effective_ip = match parsed_ip {
-        Ok(ip) if ip.is_loopback() && want_wan => {
-            let (v4, v6) = discover_local_wan_egress(&state.resolver, vantage_ipv6_ready).await;
-            ipv4_egress = v4.map(|a| a.to_string());
-            ipv6_egress = v6.map(|a| a.to_string());
-            Ok(v6.or(v4).unwrap_or(ip))
-        }
-        Ok(ip) => Ok(ip),
-        Err(()) => Err(()),
-    };
-    */
-
     let forwarded_raw = extract_loopback_proxy_ip_raw(headers, connect_ip);
     let is_unproxied_local_dev = forwarded_raw.is_none();
 
@@ -968,7 +975,7 @@ pub async fn whoami_handler(
             .as_deref()
             .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
 
-    let vantage_ipv6_ready = crate::domain::primitives::has_vantage_ipv6_egress().await;
+    let vantage_ipv6_ready = has_vantage_ipv6_egress().await;
 
     let mut ipv4_egress: Option<String> = None;
     let mut ipv6_egress: Option<String> = None;
@@ -1006,20 +1013,36 @@ pub async fn whoami_handler(
         Err(()) => ("unknown", "unknown".to_string(), IpNetMeta::default()),
     };
 
-    let protocol = match headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
+    let trust_proxy_meta = connect_ip.is_none_or(|ip| ip.is_loopback());
+    let protocol = match trust_proxy_meta
+        .then(|| {
+            headers
+                .get("x-forwarded-proto")
+                .and_then(|v| v.to_str().ok())
+        })
+        .flatten()
     {
         Some(p) if p.eq_ignore_ascii_case("http") => "http",
+        Some(p) if p.eq_ignore_ascii_case("https") => "https",
+        _ if !trust_proxy_meta => "http",
         _ => "https",
     };
 
     let header_str = |name: &str| -> Option<String> {
+        if !trust_proxy_meta {
+            return None;
+        }
         headers
             .get(name)
             .and_then(|v| v.to_str().ok())
             .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .filter(|s| {
+                !s.is_empty()
+                    && s.len() <= 24
+                    && s.bytes().all(|b| {
+                        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/' | b' ')
+                    })
+            })
             .map(ToOwned::to_owned)
     };
 
@@ -1112,7 +1135,7 @@ pub struct AuditRequest {
     pub strict_compliance: bool,
 }
 
-/// `POST /api/audit` — Runs a live 5-Gate domain audit with Anycast DNS failover & Vantage-Point Guard.
+/// `POST /api/audit` — Runs a live 6-Gate domain audit with Anycast DNS failover & Vantage-Point Guard.
 #[tracing::instrument(
     name = "http_audit_domain",
     skip_all,
@@ -1137,7 +1160,7 @@ pub async fn audit_domain_handler(
     let strict = payload.strict_compliance;
     let quic_endpoint = state.next_quic_endpoint();
 
-    // Apply Heap-pin (Box::pin) so it cleanly isolates audit_domain_handler's frame from the Axum router.
+    // Heap-pin (`Box::pin`) isolates `audit_domain_handler`'s frame from the Axum router stack.
     let mut report = Box::pin(scan_endpoint_with_profile(
         &state.http_client,
         &state.resolver,
@@ -1147,7 +1170,6 @@ pub async fn audit_domain_handler(
         profile,
     ))
     .await
-    // .map_err(|e| ApiError::Internal(format!("audit engine failed for {domain}: {e}")))?;
     .map_err(|e| ApiError::from_audit_error(&domain, e))?;
 
     if !report.web_ipv6_ready
@@ -1158,18 +1180,20 @@ pub async fn audit_domain_handler(
         let apex = crate::domain::primitives::zone_apex_for_delegation(&domain);
         match resilient_dns_lookup(&state.resolver, apex, RecordType::NS).await {
             Ok(None) => {
-                return Err(ApiError::BadRequest(format!(
-                    "Domain '{domain}' does not exist or has no public NS delegation (NXDOMAIN)"
-                )));
+                return Err(ApiError::BadRequest(
+                    "target domain does not exist or has no public NS delegation (NXDOMAIN)"
+                        .to_string(),
+                ));
             }
             Err(err) => {
                 if resilient_dns_lookup(&state.resolver, "vn.", RecordType::NS)
                     .await
                     .is_ok()
                 {
-                    return Err(ApiError::BadRequest(format!(
-                        "Domain '{domain}' has lame or unreachable authoritative nameservers (DNS SERVFAIL)"
-                    )));
+                    return Err(ApiError::BadRequest(
+                        "target domain has lame or unreachable authoritative nameservers (DNS SERVFAIL)"
+                            .to_string(),
+                    ));
                 }
                 return Err(ApiError::Internal(format!(
                     "Upstream DNS unreachable from auditor host while querying '{domain}': {err}"
@@ -1218,7 +1242,10 @@ pub async fn audit_domain_handler(
         report.rolling_metrics.as_ref(),
     );
 
-    if let Some(ref matrix) = report.pqc_matrix {
+    if let Some(ref mut matrix) = report.pqc_matrix {
+        matrix
+            .evaluated_policy
+            .get_or_insert_with(resolve_web_pqc_policy);
         report_dto.apply_pqc_telemetry(matrix);
     }
 
@@ -1403,11 +1430,12 @@ pub struct AdminDossiersResponse {
     pub dossiers: Vec<AuditDossier>,
 }
 
-fn is_https_request(headers: &HeaderMap) -> bool {
-    headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|p| p.eq_ignore_ascii_case("https"))
+fn is_https_request(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> bool {
+    connect_ip.is_none_or(|ip| ip.is_loopback())
+        && headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|p| p.eq_ignore_ascii_case("https"))
 }
 
 fn is_unproxied_loopback(headers: &HeaderMap, connect_ip: Option<IpAddr>) -> bool {
@@ -1504,7 +1532,7 @@ pub async fn admin_login_handler(
             .into_response();
     }
 
-    let is_https = is_https_request(&headers);
+    let is_https = is_https_request(&headers, None);
 
     match guard
         .authenticate_and_mint_cookie(
@@ -1542,7 +1570,7 @@ pub async fn admin_logout_handler(
         )
             .into_response();
     }
-    let cleared = guard.revoke_cookie(&headers, is_https_request(&headers));
+    let cleared = guard.revoke_cookie(&headers, is_https_request(&headers, None));
     (
         StatusCode::OK,
         [
@@ -1590,7 +1618,7 @@ pub async fn admin_visitors_handler(
         .into_response())
 }
 
-/// `GET /api/admin/dossiers?limit=50` — Returns recent 5-Gate `AuditDossier` records.
+/// `GET /api/admin/dossiers?limit=50` — Returns recent 6-Gate `AuditDossier` records.
 #[tracing::instrument(name = "http_admin_dossiers", skip_all)]
 pub async fn admin_dossiers_handler(
     State(state): State<AppState>,
@@ -1734,6 +1762,37 @@ mod tests {
         assert_eq!(transient_drop.ptr, None);
     }
 
+    #[test]
+    fn normalize_domain_input_blocks_anti_oracle_targets_and_normalizes_urls() {
+        assert_eq!(
+            normalize_domain_input("HTTPS://Viettel.VN./cloud?utm=1").unwrap(),
+            "viettel.vn"
+        );
+        assert_eq!(
+            normalize_domain_input("https://portal.gov.vn:8443/login").unwrap(),
+            "portal.gov.vn"
+        );
+        for bad in [
+            "",
+            "localhost",
+            "vnptvn",
+            "127.0.0.1",
+            "169.254.169.254",
+            "[::1]",
+            "intranet.local",
+            "db.internal",
+            "router.arpa",
+            "https://viettel.vn@evil-oracle.com",
+            "viettel.vn:0",
+            "viettel.vn:99999",
+        ] {
+            assert!(
+                normalize_domain_input(bad).is_err(),
+                "expected anti-oracle rejection for {bad}"
+            );
+        }
+    }
+
     proptest! {
         #[test]
         fn clean_isp_from_org_never_panics_or_leaves_leading_hyphens(raw in "\\PC*") {
@@ -1741,6 +1800,11 @@ mod tests {
             if raw.split_once(' ').is_some_and(|(_, r)| r.trim_start().starts_with('-')) {
                 prop_assert!(!out.starts_with('-'));
             }
+        }
+
+        #[test]
+        fn normalize_domain_input_never_panics_on_arbitrary_unicode(raw in "\\PC*") {
+            let _ = normalize_domain_input(&raw);
         }
     }
 }

@@ -562,3 +562,146 @@ async fn stage2_enforces_ciso_hero_order_humanized_gates_wcag_contrast_and_below
         "mobile sticky dock must provide fallback quick-jump navigation when contacts are unset"
     );
 }
+
+#[tokio::test]
+async fn stage3_enforces_bilingual_seo_robots_sitemap_anti_oracle_and_security_headers() {
+    let app = spawn_app().await;
+
+    // 1. Default `/` serves Vietnamese SSR <head> with crisp (<155 char) description & x-default hreflang
+    let vi_res = app
+        .client
+        .get(format!("{}/", app.base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(vi_res.status(), StatusCode::OK);
+    assert_eq!(vi_res.headers().get("content-language").unwrap(), "vi");
+    assert!(vi_res.headers().get("permissions-policy").is_some());
+    assert!(vi_res.headers().get("content-security-policy").is_some());
+    let vi_html = vi_res.text().await.unwrap();
+    assert!(
+        !vi_html.contains("{{"),
+        "unresolved template token in VI HTML"
+    );
+    assert!(vi_html.contains("<html lang=\"vi\">"));
+    assert!(vi_html.contains("property=\"og:locale\" content=\"vi_VN\""));
+    assert!(vi_html.contains(&format!("rel=\"canonical\" href=\"{}/\"", app.base_url)));
+    assert!(vi_html.contains(&format!(
+        "rel=\"alternate\" hreflang=\"x-default\" href=\"{}/\"",
+        app.base_url
+    )));
+    assert!(vi_html.contains("Kiểm toán 6 cổng IPv6-Only (QĐ 3369/QĐ-BKHCN)"));
+
+    // 2. `/?lang=en` serves English SSR <head> with self-referential `/?lang=en` canonical & en_US locale
+    let en_res = app
+        .client
+        .get(format!("{}/?lang=en", app.base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(en_res.status(), StatusCode::OK);
+    assert_eq!(en_res.headers().get("content-language").unwrap(), "en");
+    let en_html = en_res.text().await.unwrap();
+    assert!(
+        !en_html.contains("{{"),
+        "unresolved template token in EN HTML"
+    );
+    assert!(en_html.contains("<html lang=\"en\">"));
+    assert!(en_html.contains("property=\"og:locale\" content=\"en_US\""));
+    assert!(en_html.contains(&format!(
+        "rel=\"canonical\" href=\"{}/?lang=en\"",
+        app.base_url
+    )));
+    assert!(en_html.contains("6-Gate IPv6-Only (Decision 3369)"));
+
+    // 3. Single-stack probe subdomain (`ipv6.*`) emits X-Robots-Tag: noindex, follow & Disallow: / in robots.txt
+    let probe_idx = app
+        .client
+        .get(format!("{}/", app.base_url))
+        .header("host", "ipv6.new.ap.vn")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        probe_idx.headers().get("x-robots-tag").unwrap(),
+        "noindex, follow"
+    );
+
+    let probe_robots = app
+        .client
+        .get(format!("{}/robots.txt", app.base_url))
+        .header("host", "ipv4.new.ap.vn")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        probe_robots.text().await.unwrap(),
+        "User-agent: *\nDisallow: /\n"
+    );
+
+    let robots = app
+        .client
+        .get(format!("{}/robots.txt", app.base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(robots.status(), StatusCode::OK);
+    let robots_txt = robots.text().await.unwrap();
+    assert!(robots_txt.contains("Disallow: /admin"));
+    assert!(robots_txt.contains(&format!("Sitemap: {}/sitemap.xml", app.base_url)));
+
+    let sitemap = app
+        .client
+        .get(format!("{}/sitemap.xml", app.base_url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(sitemap.status(), StatusCode::OK);
+    assert_eq!(
+        sitemap.headers().get("content-type").unwrap(),
+        "application/xml; charset=utf-8"
+    );
+    let sitemap_xml = sitemap.text().await.unwrap();
+    assert!(sitemap_xml.contains(&format!("<loc>{}/</loc>", app.base_url)));
+    assert!(sitemap_xml.contains(&format!("<loc>{}/?lang=en</loc>", app.base_url)));
+
+    // 4. Chrome DevTools workspace probe returns quiet 204 No Content
+    let devtools = app
+        .client
+        .get(format!(
+            "{}/.well-known/appspecific/com.chrome.devtools.json",
+            app.base_url
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(devtools.status(), StatusCode::NO_CONTENT);
+
+    // 5. Edge Anti-Oracle Guard: blocks IPv4 literals, internal TLDs & @ userinfo with zero input reflection
+    for forbidden in [
+        "127.0.0.1",
+        "169.254.169.254",
+        "intranet.local",
+        "db.internal",
+        "https://viettel.vn@evil-oracle.com",
+    ] {
+        let res = app
+            .client
+            .post(format!("{}/api/audit", app.base_url))
+            .header("content-type", "application/json")
+            .body(serde_json::json!({ "domain": forbidden }).to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::BAD_REQUEST,
+            "expected 400 Bad Request for forbidden target: {forbidden}"
+        );
+        let err_txt = res.text().await.unwrap();
+        assert!(
+            !err_txt.contains("evil-oracle") && !err_txt.contains("169.254"),
+            "error response must not reflect untrusted target input: {err_txt}"
+        );
+    }
+}

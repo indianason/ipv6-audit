@@ -1,29 +1,31 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="{{HTML_LANG}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{PAGE_TITLE}}</title>
-  <meta name="description" content="Trực quan hóa đua giao thức IPv4 vs IPv6 (RFC 8305 / HEv3 &amp; HTTP/3 QUIC) tại HostingViet (Hà Nội), kiểm tra hạ tầng .vn, xác thực 4 nhánh Hậu lượng tử TCVN (ML-KEM) và xuất hồ sơ PDF Typst theo QĐ 3369/QĐ-BKHCN, QĐ 125 &amp; 1226/QĐ-TTg.">
+  <meta name="description" content="{{META_DESCRIPTION}}">
   <meta name="robots" content="index,follow,max-image-preview:large">
-  <link rel="canonical" href="{{PUBLIC_ORIGIN}}/">
+  <link rel="canonical" href="{{CANONICAL_URL}}">
   <link rel="alternate" hreflang="vi" href="{{PUBLIC_ORIGIN}}/">
   <link rel="alternate" hreflang="en" href="{{PUBLIC_ORIGIN}}/?lang=en">
-  <meta property="og:locale" content="vi_VN">
-  <meta property="og:locale:alternate" content="en_US">
+  <link rel="alternate" hreflang="x-default" href="{{PUBLIC_ORIGIN}}/">
+  <meta property="og:locale" content="{{OG_LOCALE}}">
+  <meta property="og:locale:alternate" content="{{OG_LOCALE_ALT}}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{OG_SITE_NAME}}">
   <meta property="og:title" content="{{PAGE_TITLE}}">
-  <meta property="og:description" content="Chẩn đoán 6 cổng IPv6-Only (QĐ 3369/QĐ-BKHCN), phát hiện Bẫy QUIC, kiểm tra Glue TLD và xác thực 4 nhánh Hậu lượng tử TCVN (QĐ 125 &amp; 1226/QĐ-TTg).">
-  <meta property="og:url" content="{{PUBLIC_ORIGIN}}/">
+  <meta property="og:description" content="{{OG_DESCRIPTION}}">
+  <meta property="og:url" content="{{CANONICAL_URL}}">
   <meta property="og:image" content="{{PUBLIC_ORIGIN}}/og-card.png">
   <meta property="og:image:secure_url" content="{{PUBLIC_ORIGIN}}/og-card.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="6-Gate Happy Eyeballs v3, HTTP/3 QUIC &amp; TCVN ML-KEM Waterfall">
+  <meta property="og:image:alt" content="{{OG_IMAGE_ALT}}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{PAGE_TITLE}}">
+  <meta name="twitter:description" content="{{OG_DESCRIPTION}}">
   <meta name="twitter:image" content="{{PUBLIC_ORIGIN}}/og-card.png">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <script id="tvn-json-ld" type="application/ld+json">{{COMMERCIAL_JSON_LD}}</script>
@@ -1919,8 +1921,8 @@
       var PUBLIC_ORIGIN = (function () {
         var canonical = document.querySelector('link[rel="canonical"]');
         var href = canonical ? canonical.getAttribute('href') : '';
-        if (href && href.indexOf('{{') === -1) {
-          return href.replace(/\/+$/, '');
+        if (href && /^https?:\/\//i.test(href) && href.indexOf('\x7b\x7b') === -1) {
+          return href.split('?')[0].replace(/\/+$/, '');
         }
         return window.location.origin || 'http://127.0.0.1:8080';
       })();
@@ -1988,7 +1990,7 @@
       // Bilingual Dictionary (100% NFC Vietnamese + English)
       var I18N = {
         vi: {
-          page_title: SITE_BRAND + ' — Kiểm tra IPv6-Only (QĐ 3369/QĐ-BKHCN), HEv3 HTTP/3 & Hậu lượng tử TCVN (QĐ 125 · 1226/QĐ-TTg)',
+          page_title: SITE_BRAND + ' — Kiểm toán 6 Cổng IPv6-Only (QĐ 3369/QĐ-BKHCN), HEv3 HTTP/3 & Hậu lượng tử TCVN (ML-KEM)',
           nav_race: 'Đua giao thức',
           nav_audit: 'Kiểm toán .vn',
           nav_quality: 'Chất lượng',
@@ -2115,7 +2117,7 @@
           ft_pdpl_3: 'Ẩn danh địa chỉ IP tự động ngay trên RAM ở mức tiền tố <code class="am">/24</code> (IPv4) và <code class="cy">/48</code> (IPv6)'
         },
         en: {
-          page_title: SITE_BRAND + ' — IPv6-Only (Decision 3369/QĐ-BKHCN), HEv3 HTTP/3 & TCVN Post-Quantum Readiness',
+          page_title: SITE_BRAND + ' — 6-Gate IPv6-Only (Decision 3369), HEv3 HTTP/3 & TCVN Post-Quantum (ML-KEM) Audit',
           nav_race: 'HEv3 Race',
           nav_audit: 'Domain Audit',
           nav_quality: 'Quality',
@@ -3044,6 +3046,21 @@
         var m;
         if (c.indexOf('Wasted First-Visit H3 RTT') === 0) {
           return 'Lãng phí 1 RTT HTTP/3 ở lần truy cập đầu (cần công bố bản ghi DNS HTTPS alpn="h3")';
+        }
+        if (c.indexOf('Malformed DNS HTTPS record (obsolete pre-RFC 9848') === 0) {
+          return 'Bản ghi DNS HTTPS dùng bản nháp ECH cũ (cần nâng cấp ECHConfigList lên chuẩn RFC 9848 0xfe0d)';
+        }
+        if (c.indexOf('Malformed DNS HTTPS record (invalid RFC 9848') === 0) {
+          return 'Bản ghi DNS HTTPS sai chuẩn ECHConfigList hoặc public_name (RFC 9848 §4)';
+        }
+        if (c.indexOf('Malformed DNS HTTPS record (RFC 9460 §8') === 0) {
+          return 'Bản ghi DNS HTTPS chứa khóa mandatory không hợp lệ khiến trình duyệt bỏ qua (RFC 9460 §8)';
+        }
+        if (c.indexOf('Malformed DNS HTTPS record (RFC 9460 §2.2') === 0) {
+          return 'Bản ghi DNS HTTPS lặp hoặc sai thứ tự SvcParamKey (RFC 9460 §2.2)';
+        }
+        if (c.indexOf('Malformed DNS HTTPS record (RFC 9460 §2.4') === 0) {
+          return 'Bản ghi DNS HTTPS AliasMode (SvcPriority=0) trỏ đích rỗng hoặc kèm tham số trái chuẩn (RFC 9460 §2.4)';
         }
         if (c.indexOf('Malformed DNS HTTPS record') === 0) {
           return 'Bản ghi DNS HTTPS sai chuẩn: đặt no-default-alpn nhưng thiếu tham số alpn (RFC 9460 §2.4.3)';

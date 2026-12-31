@@ -1,10 +1,13 @@
 // src/web/router.rs
 
+#![forbid(unsafe_code)]
+
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::{
-    extract::{DefaultBodyLimit, Request, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Request, State},
     http::{header, HeaderName, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -20,7 +23,7 @@ use uuid::Uuid;
 
 use crate::web::{
     admin_auth::AdminAuthGuard,
-    commercial::{serve_og_card, CommercialProfile},
+    commercial::{serve_og_card, serve_robots_txt, serve_sitemap_xml, CommercialProfile},
     handlers::*,
     state::AppState,
 };
@@ -44,7 +47,7 @@ fn favicon_router<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/assets/favicon.ico", get(favicon_handler))
 }
 
-/// Production DoS & resource bulkhead configuration tuned for Viettel IDC T1.Base 01 VMs.
+/// Production DoS & resource bulkhead configuration tuned for Viettel IDC / HostingViet VMs.
 #[derive(Debug, Clone, Copy)]
 pub struct ConcurrencyLimits {
     pub max_concurrent_audits: usize,
@@ -70,7 +73,10 @@ async fn bulkhead_middleware(
     let Ok(_permit) = semaphore.try_acquire_owned() else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
-            [(header::RETRY_AFTER, "3")],
+            [
+                (header::RETRY_AFTER, "3"),
+                (header::CACHE_CONTROL, "no-store, max-age=0"),
+            ],
             Json(json!({
                 "error": "server busy processing concurrent requests; please retry shortly"
             })),
@@ -83,19 +89,33 @@ async fn bulkhead_middleware(
 
 async fn admin_noindex_middleware(req: Request, next: Next) -> Response {
     let mut res = next.run(req).await;
-    res.headers_mut().insert(
+    let headers = res.headers_mut();
+    headers.insert(
         HeaderName::from_static("x-robots-tag"),
         HeaderValue::from_static("noindex, nofollow, noarchive"),
+    );
+    headers.insert(
+        HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        HeaderName::from_static("cross-origin-opener-policy"),
+        HeaderValue::from_static("same-origin"),
     );
     res
 }
 
 async fn security_headers_middleware(req: Request, next: Next) -> Response {
-    let is_https = req
-        .headers()
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|proto| proto.eq_ignore_ascii_case("https"));
+    let trust_proxy = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .is_none_or(|ci| ci.0.ip().is_loopback());
+    let is_https = trust_proxy
+        && req
+            .headers()
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|proto| proto.eq_ignore_ascii_case("https"));
 
     let mut res = next.run(req).await;
     let headers = res.headers_mut();
@@ -108,6 +128,16 @@ async fn security_headers_middleware(req: Request, next: Next) -> Response {
     headers.insert(
         header::REFERRER_POLICY,
         HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    headers.insert(
+        HeaderName::from_static("permissions-policy"),
+        HeaderValue::from_static(
+            "accelerometer=(), autoplay=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
+        ),
+    );
+    headers.insert(
+        HeaderName::from_static("x-permitted-cross-domain-policies"),
+        HeaderValue::from_static("none"),
     );
 
     if is_https {
@@ -127,11 +157,6 @@ pub fn build_router(state: AppState) -> Router {
 pub fn build_router_with_limits(state: AppState, limits: ConcurrencyLimits) -> Router {
     build_router_with_commercial(state, limits, CommercialProfile::from_env())
 }
-
-// pub fn build_router_with_limits(state: AppState, limits: ConcurrencyLimits) -> Router {
-// let audit_semaphore = Arc::new(Semaphore::new(limits.max_concurrent_audits.max(1)));
-// let pdf_semaphore = Arc::new(Semaphore::new(limits.max_concurrent_pdfs.max(1)));
-// let admin_guard = Arc::new(AdminAuthGuard::new());
 
 pub fn build_router_with_commercial(
     state: AppState,
@@ -163,14 +188,20 @@ pub fn build_router_with_commercial(
 
     let public_router = Router::new()
         .route("/", get(index_handler))
-        .route("/og-card.png", get(serve_og_card)) // New
+        .route("/robots.txt", get(serve_robots_txt))
+        .route("/sitemap.xml", get(serve_sitemap_xml))
+        .route("/og-card.png", get(serve_og_card))
+        .route(
+            "/.well-known/appspecific/com.chrome.devtools.json",
+            get(chrome_devtools_well_known_handler),
+        )
         .merge(favicon_router())
         .route("/api/ping", get(ping_handler))
         .route("/api/wan-ping", get(wan_ping_handler))
         .route("/api/whoami", get(whoami_handler))
         .route("/api/audit", audit_route)
         .route("/api/audit/{domain}/pdf", pdf_route)
-        .layer(Extension(commercial_ext)) // New
+        .layer(Extension(commercial_ext))
         .layer(public_cors);
 
     // Same-origin NOC Admin Console & Telemetry APIs (ZERO wildcard CORS, 1 KiB login body cap)
@@ -192,7 +223,10 @@ pub fn build_router_with_commercial(
     let trace_layer = TraceLayer::new_for_http()
         .make_span_with(|req: &axum::http::Request<_>| {
             let request_id = Uuid::now_v7();
-            if req.uri().path() == "/api/ping" || req.uri().path() == "/api/wan-ping" {
+            if matches!(
+                req.uri().path(),
+                "/api/ping" | "/api/wan-ping" | "/.well-known/appspecific/com.chrome.devtools.json"
+            ) {
                 tracing::debug_span!(
                     "http_request",
                     %request_id,
@@ -351,7 +385,7 @@ mod tests {
                 browser_profile: BrowserProfile::Safari,
                 vantage_ipv6_ready: true,
                 audited_domain: None,
-                edge_pop: "Viettel IDC · HAN".to_string(),
+                edge_pop: "HostingViet · HAN".to_string(),
                 observed_at_ict: crate::timezone::now_ict_rfc3339_secs(),
             });
         }
