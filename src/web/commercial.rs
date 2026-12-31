@@ -1,21 +1,40 @@
 // src/web/commercial.rs
 
+#![forbid(unsafe_code)]
+
 use std::env;
 use std::io::Cursor;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, OnceLock};
 
 use axum::{
     body::Bytes,
-    extract::Extension,
+    extract::{ConnectInfo, Extension, Request},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use image::{ImageFormat, Rgb, RgbImage};
 use serde::Serialize;
 
+use crate::report::ReportLang;
+
 const APP_NAME: &str = env!("CARGO_PKG_NAME");
 const APP_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 const APP_VERSION_RAW: &str = env!("CARGO_PKG_VERSION");
+
+/// Concise (`< 150` chars) CISO-first Bilingual SEO meta descriptions avoiding Google SERP truncation.
+pub const META_DESC_VI: &str = "Kiểm toán 6 cổng IPv6-Only (QĐ 3369/QĐ-BKHCN), Bẫy QUIC, Glue TLD & Hậu lượng tử TCVN (ML-KEM · QĐ 125, 1226/QĐ-TTg) — xuất PDF điều hành tức thì.";
+pub const META_DESC_EN: &str = "6-Gate IPv6-Only (Decision 3369), QUIC Trap, TLD Glue & TCVN Post-Quantum (ML-KEM · RFC 10024) enterprise audit from Hanoi with instant Typst PDFs.";
+
+pub const OG_DESC_VI: &str = "Kiểm toán 6 cổng IPv6-Only (QĐ 3369), Bẫy QUIC, Glue TLD & mật mã Hậu lượng tử TCVN (ML-KEM) — kết xuất hồ sơ PDF điều hành từ Hà Nội.";
+pub const OG_DESC_EN: &str = "Audit 6-Gate IPv6-Only readiness, QUIC Traps, TLD Glue & 4-leg TCVN Post-Quantum (ML-KEM) from Hanoi with board-ready Typst PDF dossiers.";
+
+const OG_ALT_VI: &str =
+    "Biểu đồ kiểm toán 6 cổng IPv6-Only, Happy Eyeballs v3 HTTP/3 QUIC & Hậu lượng tử TCVN (ML-KEM)";
+const OG_ALT_EN: &str = "6-Gate Happy Eyeballs v3, HTTP/3 QUIC & TCVN ML-KEM Waterfall";
+
+const JSON_LD_DESC_VI: &str = "Công cụ kiểm toán 6 cổng IPv6-Only (QĐ 3369/QĐ-BKHCN), Happy Eyeballs v3 (HTTP/3 QUIC) và Mật mã Hậu lượng tử TCVN (QĐ 125 & 1226/QĐ-TTg · ML-KEM).";
+const JSON_LD_DESC_EN: &str = "Enterprise 6-Gate IPv6-Only (Decision 3369/QĐ-BKHCN), Happy Eyeballs v3 (HTTP/3 QUIC), and TCVN Post-Quantum (ML-KEM · RFC 10024) readiness auditor.";
 
 /// Pure 12-Factor commercial & legal identity loaded strictly from `TRANSVINA_*` env vars.
 /// Contains zero hardcoded corporate defaults—unset fields remain `None` (vendor-neutral OSS mode).
@@ -31,7 +50,8 @@ pub struct CommercialProfile {
     pub hotline_tel_uri: Option<String>,
     pub zalo_url: Option<String>,
     pub noc_email: Option<String>,
-    fixed_html_cache: OnceLock<Bytes>,
+    fixed_html_vi_cache: OnceLock<Bytes>,
+    fixed_html_en_cache: OnceLock<Bytes>,
     og_png_cache: OnceLock<Bytes>,
 }
 
@@ -64,7 +84,8 @@ impl CommercialProfile {
                 .as_deref()
                 .and_then(sanitize_http_url),
             noc_email: env_non_empty("TRANSVINA_NOC_EMAIL").filter(|e| is_safe_email(e)),
-            fixed_html_cache: OnceLock::new(),
+            fixed_html_vi_cache: OnceLock::new(),
+            fixed_html_en_cache: OnceLock::new(),
             og_png_cache: OnceLock::new(),
         }
     }
@@ -84,54 +105,150 @@ impl CommercialProfile {
         self.brand_name.as_deref().unwrap_or(APP_NAME)
     }
 
-    /// Serves pre-compiled O(1) `Bytes` when `TRANSVINA_PUBLIC_ORIGIN` is configured,
-    /// or resolves the origin dynamically from request headers in local/CI/on-prem runs.
+    /// Resolves the canonical dual-stack origin (`TRANSVINA_PUBLIC_ORIGIN` when set, else validated
+    /// request origin with loopback-gated `X-Forwarded-Proto` and `ipv4.`/`ipv6.` prefix stripping).
+    #[must_use]
+    pub fn resolve_canonical_origin(
+        &self,
+        headers: &HeaderMap,
+        connect_ip: Option<IpAddr>,
+    ) -> String {
+        if let Some(fixed) = self.public_origin.as_deref() {
+            return fixed.to_string();
+        }
+        resolve_request_origin_with_peer(headers, connect_ip, true)
+    }
+
+    /// Backward-compatible Vietnamese (`ReportLang::Vi`) HTML renderer.
     #[must_use]
     pub fn render_index_bytes(&self, template: &'static str, headers: &HeaderMap) -> Bytes {
+        self.render_index_bytes_with_lang(template, headers, None, ReportLang::Vi)
+    }
+
+    /// Serves pre-compiled O(1) `Bytes` per language (`ReportLang::Vi` | `ReportLang::En`) when
+    /// `TRANSVINA_PUBLIC_ORIGIN` is configured, or compiles dynamically from validated headers in dev/CI.
+    #[must_use]
+    pub fn render_index_bytes_with_lang(
+        &self,
+        template: &'static str,
+        headers: &HeaderMap,
+        connect_ip: Option<IpAddr>,
+        lang: ReportLang,
+    ) -> Bytes {
         if let Some(fixed_origin) = self.public_origin.as_deref() {
-            return self
-                .fixed_html_cache
-                .get_or_init(|| Bytes::from(self.compile_html(template, fixed_origin)))
+            let slot = match lang {
+                ReportLang::Vi => &self.fixed_html_vi_cache,
+                ReportLang::En => &self.fixed_html_en_cache,
+            };
+            return slot
+                .get_or_init(|| {
+                    Bytes::from(self.compile_html_with_lang(template, fixed_origin, lang))
+                })
                 .clone();
         }
-        let dynamic_origin = resolve_request_origin(headers);
-        Bytes::from(self.compile_html(template, &dynamic_origin))
+        let dynamic_origin = resolve_request_origin_with_peer(headers, connect_ip, true);
+        Bytes::from(self.compile_html_with_lang(template, &dynamic_origin, lang))
     }
 
     #[must_use]
     pub fn compile_html(&self, template: &str, origin: &str) -> String {
+        self.compile_html_with_lang(template, origin, ReportLang::Vi)
+    }
+
+    #[must_use]
+    pub fn compile_html_with_lang(&self, template: &str, origin: &str, lang: ReportLang) -> String {
         let site_name = self.effective_site_name();
-        let page_title = format!(
-            "{site_name} — Kiểm tra IPv6-Only (QĐ 3369/QĐ-BKHCN), HEv3 HTTP/3 & Hậu lượng tử TCVN (QĐ 125 · 1226/QĐ-TTg)"
-        );
-        let json_ld = escape_json_for_html_script(&self.build_json_ld(origin));
+        let is_en = matches!(lang, ReportLang::En);
+
+        let (
+            html_lang,
+            page_title,
+            meta_desc,
+            canonical_url,
+            og_locale,
+            og_alt_locale,
+            og_desc,
+            og_alt,
+        ) = if is_en {
+            (
+                "en",
+                format!(
+                    "{site_name} — 6-Gate IPv6-Only (Decision 3369), HEv3 HTTP/3 & TCVN Post-Quantum (ML-KEM) Audit"
+                ),
+                META_DESC_EN,
+                format!("{origin}/?lang=en"),
+                "en_US",
+                "vi_VN",
+                OG_DESC_EN,
+                OG_ALT_EN,
+            )
+        } else {
+            (
+                "vi",
+                format!(
+                    "{site_name} — Kiểm toán 6 Cổng IPv6-Only (QĐ 3369/QĐ-BKHCN), HEv3 HTTP/3 & Hậu lượng tử TCVN (ML-KEM)"
+                ),
+                META_DESC_VI,
+                format!("{origin}/"),
+                "vi_VN",
+                "en_US",
+                OG_DESC_VI,
+                OG_ALT_VI,
+            )
+        };
+
+        let json_ld = escape_json_for_html_script(&self.build_json_ld_for_lang(origin, lang));
         let client_json = escape_json_for_html_script(&self.build_client_config_json());
 
         let public_host = extract_host_from_origin(origin);
         let brand_host_html = format_brand_host_html(public_host);
 
         template
+            .replace("{{HTML_LANG}}", html_lang)
             .replace("{{APP_VERSION}}", APP_VERSION)
             .replace("{{OG_SITE_NAME}}", &escape_html(site_name))
             .replace("{{PAGE_TITLE}}", &escape_html(&page_title))
+            .replace("{{META_DESCRIPTION}}", &escape_html(meta_desc))
+            .replace("{{CANONICAL_URL}}", &escape_html(&canonical_url))
+            .replace("{{OG_LOCALE}}", og_locale)
+            .replace("{{OG_LOCALE_ALT}}", og_alt_locale)
+            .replace("{{OG_DESCRIPTION}}", &escape_html(og_desc))
+            .replace("{{OG_IMAGE_ALT}}", &escape_html(og_alt))
             .replace("{{PUBLIC_ORIGIN}}", &escape_html(origin))
-            .replace("{{PUBLIC_HOST}}", &escape_html(public_host)) // New
-            .replace("{{BRAND_HOST_HTML}}", &brand_host_html) // New
+            .replace("{{PUBLIC_HOST}}", &escape_html(public_host))
+            .replace("{{BRAND_HOST_HTML}}", &brand_host_html)
             .replace("{{COMMERCIAL_JSON_LD}}", &json_ld)
             .replace("{{COMMERCIAL_CLIENT_JSON}}", &client_json)
     }
 
-    /// Serializes Schema.org `@graph` (`WebApplication` + optional `Organization`).
-    /// Never emits empty `"taxID": ""` or unconfigured corporate fields.
+    /// Serializes Schema.org `@graph` (`WebApplication` + optional `Organization`) for default Vietnamese.
     #[must_use]
     pub fn build_json_ld(&self, origin: &str) -> String {
+        self.build_json_ld_for_lang(origin, ReportLang::Vi)
+    }
+
+    /// Serializes localized Schema.org `@graph` (`WebApplication` + optional `Organization`).
+    /// Never emits empty `"taxID": ""` or unconfigured corporate fields.
+    #[must_use]
+    pub fn build_json_ld_for_lang(&self, origin: &str, lang: ReportLang) -> String {
+        let is_en = matches!(lang, ReportLang::En);
         let app_id = format!("{origin}/#webapp");
         let org_id = format!("{origin}/#organization");
+        let app_url = if is_en {
+            format!("{origin}/?lang=en")
+        } else {
+            format!("{origin}/")
+        };
         let site_name = self.effective_site_name();
 
         let mut graph = Vec::with_capacity(2);
         let provider_ref = if let Some(legal) = self.legal_name.as_deref() {
-            let address = self.address_vi.as_deref().map(|street| PostalAddress {
+            let street_opt = if is_en {
+                self.address_en.as_deref().or(self.address_vi.as_deref())
+            } else {
+                self.address_vi.as_deref()
+            };
+            let address = street_opt.map(|street| PostalAddress {
                 schema_type: "PostalAddress",
                 address_country: "VN",
                 street_address: street,
@@ -155,12 +272,16 @@ impl CommercialProfile {
             id: &app_id,
             name: site_name,
             software_version: APP_VERSION_RAW,
-            url: origin,
+            url: &app_url,
             application_category: "SecurityApplication",
             operating_system: "All",
             in_language: ["vi-VN", "en-US"],
             area_served: "VN",
-            description: "Công cụ chẩn đoán 6 cổng IPv6-Only (QĐ 3369/QĐ-BKHCN), Happy Eyeballs v3 (HTTP/3 QUIC) và Mật mã Hậu lượng tử TCVN (QĐ 125 & 1226/QĐ-TTg · ML-KEM).",
+            description: if is_en {
+                JSON_LD_DESC_EN
+            } else {
+                JSON_LD_DESC_VI
+            },
             provider: provider_ref,
             offers: OfferNode {
                 schema_type: "Offer",
@@ -175,6 +296,56 @@ impl CommercialProfile {
         };
 
         serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
+    }
+
+    /// Builds `robots.txt`, preventing duplicate indexing on `ipv4.*`/`ipv6.*` probe hosts
+    /// while advertising `/sitemap.xml` on the canonical dual-stack portal.
+    #[must_use]
+    pub fn build_robots_txt(
+        &self,
+        canonical_origin: &str,
+        is_single_stack_probe_host: bool,
+    ) -> String {
+        if is_single_stack_probe_host {
+            return "User-agent: *\nDisallow: /\n".to_string();
+        }
+        format!(
+            "User-agent: *\nAllow: /\nAllow: /og-card.png\nAllow: /favicon.ico\nDisallow: /admin\nDisallow: /api/\n\nSitemap: {canonical_origin}/sitemap.xml\n"
+        )
+    }
+
+    /// Builds a bilingual `sitemap.xml` with reciprocal `xhtml:link rel="alternate" hreflang="vi|en|x-default"`.
+    #[must_use]
+    pub fn build_sitemap_xml(&self, canonical_origin: &str) -> String {
+        let esc = escape_html(canonical_origin);
+        let vi_url = format!("{esc}/");
+        let en_url = format!("{esc}/?lang=en");
+        format!(
+            concat!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+                "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"\n",
+                "        xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n",
+                "  <url>\n",
+                "    <loc>{vi}</loc>\n",
+                "    <xhtml:link rel=\"alternate\" hreflang=\"vi\" href=\"{vi}\"/>\n",
+                "    <xhtml:link rel=\"alternate\" hreflang=\"en\" href=\"{en}\"/>\n",
+                "    <xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{vi}\"/>\n",
+                "    <changefreq>weekly</changefreq>\n",
+                "    <priority>1.0</priority>\n",
+                "  </url>\n",
+                "  <url>\n",
+                "    <loc>{en}</loc>\n",
+                "    <xhtml:link rel=\"alternate\" hreflang=\"vi\" href=\"{vi}\"/>\n",
+                "    <xhtml:link rel=\"alternate\" hreflang=\"en\" href=\"{en}\"/>\n",
+                "    <xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{vi}\"/>\n",
+                "    <changefreq>weekly</changefreq>\n",
+                "    <priority>0.9</priority>\n",
+                "  </url>\n",
+                "</urlset>\n"
+            ),
+            vi = vi_url,
+            en = en_url
+        )
     }
 
     fn build_client_config_json(&self) -> String {
@@ -203,6 +374,19 @@ impl CommercialProfile {
     }
 }
 
+/// True when `Host` begins with `ipv4.` or `ipv6.` (single-stack probe subdomains).
+#[must_use]
+pub fn is_single_stack_probe_host_header(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .and_then(|h| h.get(..5))
+        .is_some_and(|prefix| {
+            prefix.eq_ignore_ascii_case("ipv4.") || prefix.eq_ignore_ascii_case("ipv6.")
+        })
+}
+
 fn extract_host_from_origin(origin: &str) -> &str {
     let without_scheme = origin
         .strip_prefix("https://")
@@ -226,7 +410,7 @@ fn extract_host_from_origin(origin: &str) -> &str {
 }
 
 fn format_brand_host_html(host: &str) -> String {
-    if host.parse::<std::net::IpAddr>().is_ok() || !host.contains('.') {
+    if host.parse::<IpAddr>().is_ok() || !host.contains('.') {
         return format!(r#"<span class="cy">{}</span>"#, escape_html(host));
     }
     let parts: Vec<&str> = host.split('.').collect();
@@ -246,7 +430,7 @@ fn format_brand_host_html(host: &str) -> String {
     }
 }
 
-/// `GET /og-card.png` — Serves a cached `1200x630` 5-Gate Waterfall PNG from RAM for Zalo & Teams.
+/// `GET /og-card.png` — Serves a cached `1200x630` 6-Gate Waterfall PNG from RAM for Zalo & Teams.
 pub async fn serve_og_card(Extension(commercial): Extension<Arc<CommercialProfile>>) -> Response {
     (
         StatusCode::OK,
@@ -255,6 +439,54 @@ pub async fn serve_og_card(Extension(commercial): Extension<Arc<CommercialProfil
             (header::CACHE_CONTROL, "public, max-age=86400, immutable"),
         ],
         commercial.og_card_png_bytes(),
+    )
+        .into_response()
+}
+
+/// `GET /robots.txt` — Directs crawlers to `/sitemap.xml` while excluding `/admin`, `/api/`, and `ipv4.`/`ipv6.` probe hosts.
+pub async fn serve_robots_txt(
+    Extension(commercial): Extension<Arc<CommercialProfile>>,
+    req: Request,
+) -> Response {
+    let connect_ip = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ci| ci.0.ip());
+    let headers = req.headers();
+    let is_probe_sub = is_single_stack_probe_host_header(headers);
+    let origin = commercial.resolve_canonical_origin(headers, connect_ip);
+    let body = commercial.build_robots_txt(&origin, is_probe_sub);
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// `GET /sitemap.xml` — Serves the bilingual (`vi` + `en` + `x-default`) XML sitemap.
+pub async fn serve_sitemap_xml(
+    Extension(commercial): Extension<Arc<CommercialProfile>>,
+    req: Request,
+) -> Response {
+    let connect_ip = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ci| ci.0.ip());
+    let origin = commercial.resolve_canonical_origin(req.headers(), connect_ip);
+    let xml = commercial.build_sitemap_xml(&origin);
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        xml,
     )
         .into_response()
 }
@@ -296,12 +528,13 @@ fn generate_og_card_png(headline: &str) -> Vec<u8> {
     fill_rect(&mut img, 92, 454, 980, 34, Rgb([10, 14, 20]));
     fill_rect(&mut img, 520, 454, 310, 34, amber);
 
+    // WCAG AA/AAA `#a3b1c2` muted caption parity with Stage 2 web palette
     draw_text(
         &mut img,
         92,
         528,
         2,
-        Rgb([125, 133, 144]),
+        Rgb([163, 177, 194]),
         "POST-QUANTUM TLS 1.3 | RFC 9460 SVCB | PDPL /24 /48 RAM MASK",
     );
 
@@ -550,31 +783,73 @@ fn is_safe_email(raw: &str) -> bool {
             .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>'))
 }
 
-fn resolve_request_origin(headers: &HeaderMap) -> String {
-    let scheme = headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|p| p.eq_ignore_ascii_case("https") || p.eq_ignore_ascii_case("http"))
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_else(|| "http".to_string());
+fn resolve_request_origin_with_peer(
+    headers: &HeaderMap,
+    connect_ip: Option<IpAddr>,
+    strip_single_stack_sub: bool,
+) -> String {
+    let trust_proxy = connect_ip.is_none_or(|ip| ip.is_loopback());
+    let scheme = if trust_proxy {
+        headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|p| p.eq_ignore_ascii_case("https") || p.eq_ignore_ascii_case("http"))
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_else(|| "http".to_string())
+    } else {
+        "http".to_string()
+    };
 
-    let host = headers
+    let raw_host = headers
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|h| is_safe_host_authority(h))
         .unwrap_or("127.0.0.1:8080");
 
+    let host = if strip_single_stack_sub && raw_host.len() > 5 {
+        let head = &raw_host[..5];
+        if (head.eq_ignore_ascii_case("ipv4.") || head.eq_ignore_ascii_case("ipv6."))
+            && raw_host[5..].contains('.')
+        {
+            &raw_host[5..]
+        } else {
+            raw_host
+        }
+    } else {
+        raw_host
+    };
+
     format!("{scheme}://{host}")
 }
 
 fn is_safe_host_authority(raw: &str) -> bool {
-    !raw.is_empty()
-        && raw.len() <= 255
-        && raw
+    if raw.is_empty() || raw.len() > 255 {
+        return false;
+    }
+    if let Some(rest) = raw.strip_prefix('[') {
+        let Some((v6_lit, after)) = rest.split_once(']') else {
+            return false;
+        };
+        let port_ok = after.is_empty()
+            || after
+                .strip_prefix(':')
+                .is_some_and(|p| p.parse::<u16>().is_ok_and(|n| n > 0));
+        return port_ok && v6_lit.parse::<Ipv6Addr>().is_ok();
+    }
+    let (host, port_ok) = match raw.split_once(':') {
+        Some((h, p)) => (h, p.parse::<u16>().is_ok_and(|n| n > 0)),
+        None => (raw, true),
+    };
+    port_ok
+        && !host.is_empty()
+        && !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-'])
+        && !host.contains("..")
+        && host
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
 }
 
 fn escape_json_for_html_script(json: &str) -> String {
@@ -696,6 +971,8 @@ struct OfferNode {
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+
     use super::*;
 
     #[test]
@@ -710,6 +987,7 @@ mod tests {
 
         let parsed: serde_json::Value = serde_json::from_str(&raw).expect("valid JSON-LD");
         assert_eq!(parsed["@graph"].as_array().map(Vec::len), Some(1));
+        assert_eq!(parsed["@graph"][0]["url"], "http://127.0.0.1:8080/");
     }
 
     #[test]
@@ -731,6 +1009,54 @@ mod tests {
 
         let cfg = profile.build_client_config_json();
         assert!(cfg.contains("\"hotline_tel_uri\":\"tel:+84912345678\""));
+    }
+
+    #[test]
+    fn bilingual_seo_robots_sitemap_and_host_authority_guards_hold() {
+        assert!(META_DESC_VI.chars().count() <= 155);
+        assert!(META_DESC_EN.chars().count() <= 155);
+        assert!(OG_DESC_VI.chars().count() <= 150);
+        assert!(OG_DESC_EN.chars().count() <= 150);
+
+        assert!(is_safe_host_authority("new.ap.vn"));
+        assert!(is_safe_host_authority("127.0.0.1:8080"));
+        assert!(is_safe_host_authority("[::1]:8080"));
+        assert!(!is_safe_host_authority("evil.vn:99999"));
+        assert!(!is_safe_host_authority("evil.vn:0"));
+        assert!(!is_safe_host_authority("evil..vn"));
+        assert!(!is_safe_host_authority("-evil.vn"));
+        assert!(!is_safe_host_authority("[not-ipv6]:8080"));
+
+        // Direct non-loopback WAN peer cannot spoof `X-Forwarded-Proto: https`, and `ipv6.` strips to apex
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "ipv6.new.ap.vn".parse().unwrap());
+        headers.insert("x-forwarded-proto", "https".parse().unwrap());
+
+        let wan_peer = Some(IpAddr::V4(Ipv4Addr::new(203, 113, 131, 1)));
+        assert_eq!(
+            resolve_request_origin_with_peer(&headers, wan_peer, true),
+            "http://new.ap.vn"
+        );
+        assert_eq!(
+            resolve_request_origin_with_peer(&headers, Some(IpAddr::V4(Ipv4Addr::LOCALHOST)), true),
+            "https://new.ap.vn"
+        );
+
+        let profile = CommercialProfile {
+            public_origin: Some("https://new.ap.vn".to_string()),
+            ..CommercialProfile::default()
+        };
+        let robots = profile.build_robots_txt("https://new.ap.vn", false);
+        assert!(robots.contains("Disallow: /admin"));
+        assert!(robots.contains("Sitemap: https://new.ap.vn/sitemap.xml"));
+
+        let probe_robots = profile.build_robots_txt("https://new.ap.vn", true);
+        assert_eq!(probe_robots, "User-agent: *\nDisallow: /\n");
+
+        let sitemap = profile.build_sitemap_xml("https://new.ap.vn");
+        assert!(sitemap.contains("<loc>https://new.ap.vn/</loc>"));
+        assert!(sitemap.contains("<loc>https://new.ap.vn/?lang=en</loc>"));
+        assert!(sitemap.contains("hreflang=\"x-default\" href=\"https://new.ap.vn/\""));
     }
 
     #[test]
